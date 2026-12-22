@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4f1eb">
+    <meta name="description" content="出一份情景选择题，看看朋友能不能猜中你。祝你期末不挂科。">
+    <title>懂个锤子 · 不挂科</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: "Atkinson Hyperlegible Next", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+        color: #202a24;
+        background: #f4f1eb;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        --ink: #202a24;
+        --muted: #72796f;
+        --green: #315a3e;
+        --green-dark: #234631;
+        --leaf: #a8c49d;
+        --paper: #fffefa;
+        --line: #e5e1d6;
+        --red: #b44b40;
+      }
+
+      * { box-sizing: border-box; }
+      body { min-width: 320px; margin: 0; }
+      button, input, textarea { font: inherit; }
+      button { color: inherit; }
+      button:focus-visible, input:focus-visible, textarea:focus-visible {
+        outline: 3px solid #8db694;
+        outline-offset: 2px;
+      }
+      button:disabled { cursor: not-allowed; opacity: .45; }
+
+      .page-shell {
+        min-height: 100vh;
+        overflow: hidden;
+        background:
+          radial-gradient(ellipse at 6% 1%, rgba(196, 215, 189, .42), transparent 30rem),
+          radial-gradient(ellipse at 96% 54%, rgba(245, 218, 180, .3), transparent 27rem),
+          #f4f1eb;
+      }
+
+      .site-header, .main, .site-footer { width: min(1140px, calc(100% - 52px)); margin-inline: auto; }
+      .site-header { display: flex; align-items: center; justify-content: space-between; padding: 25px 0; }
+      .brand { display: inline-flex; gap: 11px; align-items: center; color: var(--ink); text-decoration: none; font-size: 16px; font-weight: 820; letter-spacing: -.04em; }
+      .brand-mark { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 14px; background: var(--green); color: white; font-size: 21px; transform: rotate(-7deg); }
+      .header-note { color: #778074; font-size: 12px; letter-spacing: .1em; }
+
+      .hero { position: relative; padding: 58px 0 46px; text-align: center; }
+      .eyebrow { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 17px; color: var(--green); font-size: 12px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+      .eyebrow::before, .eyebrow::after { width: 23px; height: 1px; background: #aac4a7; content: ""; }
+      .hero h1 { max-width: 740px; margin: 0 auto; font-size: clamp(43px, 8vw, 80px); font-weight: 850; line-height: 1.08; letter-spacing: -.075em; }
+      .hero h1 em { color: var(--green); font-style: normal; }
+      .hero-copy { max-width: 500px; margin: 19px auto 0; color: var(--muted); font-size: 15px; line-height: 1.85; }
+      .hero-stamp { position: absolute; top: 110px; right: 8%; display: grid; width: 97px; height: 97px; align-content: center; gap: 3px; border: 1.5px solid #789576; border-radius: 50%; color: #567250; font-size: 11px; font-weight: 850; line-height: 1.2; transform: rotate(12deg); }
+      .hero-stamp b { font-size: 24px; }
+      .hero-pencil { position: absolute; top: 95px; left: 10%; color: #d6a363; font-size: 48px; transform: rotate(-28deg); }
+
+      .workspace { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(290px, .8fr); gap: 22px; align-items: start; padding: 10px 0 88px; }
+      .paper, .side-card { border: 1px solid var(--line); border-radius: 22px; background: var(--paper); box-shadow: 0 17px 54px rgba(44, 53, 41, .055); }
+      .paper { position: relative; min-width: 0; padding: 28px; }
+      .paper::before { position: absolute; top: 0; bottom: 0; left: 18px; border-left: 1px dashed #e7c8bd; content: ""; }
+      .paper-head { display: flex; align-items: start; justify-content: space-between; gap: 18px; margin: 0 0 24px; padding: 0 0 20px 14px; border-bottom: 1px solid var(--line); }
+      .paper-kicker { margin: 0 0 6px; color: #81867e; font: 700 10px/1.4 ui-monospace, monospace; letter-spacing: .11em; }
+      .paper h2 { margin: 0; font-size: 23px; letter-spacing: -.045em; }
+      .paper-subtitle { margin: 7px 0 0; color: #899087; font-size: 12px; }
+      .paper-counter { flex: 0 0 auto; padding: 8px 11px; border-radius: 9px; background: #eef2e9; color: var(--green); font: 800 12px ui-monospace, monospace; }
+      .field-label { display: block; margin: 17px 0 8px; color: #586055; font-size: 12px; font-weight: 800; }
+      .input, .textarea { width: 100%; border: 1px solid #deded4; border-radius: 10px; background: #fff; color: var(--ink); }
+      .input { min-height: 43px; padding: 10px 12px; }
+      .textarea { min-height: 76px; padding: 11px 12px; resize: vertical; line-height: 1.5; }
+      .identity-row { display: grid; grid-template-columns: minmax(0, 1fr) 76px; gap: 12px; }
+      .avatar-input { text-align: center; font-size: 20px; }
+      .question-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 24px 0 11px; padding-left: 14px; }
+      .question-controls strong { font-size: 14px; }
+      .category-select { min-height: 34px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: #586055; font-size: 12px; }
+      .question-list { display: grid; gap: 10px; padding-left: 14px; }
+      .question-card { padding: 13px; border: 1px solid #e6e4dc; border-radius: 13px; background: #fff; }
+      .question-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+      .question-number { color: #788173; font: 800 11px ui-monospace, monospace; }
+      .question-badge { padding: 4px 7px; border-radius: 6px; background: #f0f2eb; color: #60745e; font-size: 10px; font-weight: 750; }
+      .question-remove { border: 0; background: transparent; color: #a26c60; cursor: pointer; font-size: 11px; }
+      .question-prompt { min-height: 56px; }
+      .option-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 9px; }
+      .option-edit { display: grid; grid-template-columns: 23px minmax(0, 1fr); align-items: center; gap: 4px; min-width: 0; }
+      .option-edit span { color: #858b80; font: 800 11px ui-monospace, monospace; text-align: center; }
+      .option-input { min-height: 35px; padding: 7px 8px; font-size: 12px; }
+      .answer-row { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e8e5dc; }
+      .answer-label { margin-right: auto; color: #737b70; font-size: 11px; font-weight: 700; }
+      .answer-pick { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid #dfe1d8; border-radius: 8px; background: white; color: #656e62; cursor: pointer; font: 800 11px ui-monospace, monospace; }
+      .answer-pick.selected { border-color: var(--green); background: var(--green); color: white; }
+      .add-question { width: calc(100% - 14px); min-height: 41px; margin: 12px 0 0 14px; border: 1px dashed #bac9b6; border-radius: 10px; background: #f8faf5; color: var(--green); cursor: pointer; font-size: 12px; font-weight: 750; }
+      .primary-button, .secondary-button, .quiet-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 47px; padding: 0 17px; border-radius: 11px; cursor: pointer; font-weight: 800; text-decoration: none; transition: transform .15s ease, background .15s ease; }
+      .primary-button:hover, .secondary-button:hover { transform: translateY(-1px); }
+      .primary-button { border: 1px solid var(--green); background: var(--green); color: white; }
+      .primary-button:hover { background: var(--green-dark); }
+      .secondary-button { border: 1px solid #d9dfd2; background: #f4f7f0; color: var(--green); }
+      .quiet-button { border: 0; background: transparent; color: #72796f; }
+      .form-actions { display: flex; flex-wrap: wrap; gap: 9px; margin: 20px 0 0 14px; }
+      .fine-print { margin: 15px 0 0 14px; color: #96998e; font-size: 11px; line-height: 1.65; }
+
+      .side-column { display: grid; gap: 16px; }
+      .side-card { padding: 19px; }
+      .side-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+      .side-heading h3 { margin: 0; font-size: 15px; letter-spacing: -.035em; }
+      .side-heading span { color: #8b9186; font-size: 10px; font-weight: 700; }
+      .ladder-note { display: flex; align-items: center; gap: 7px; margin: 0 0 13px; color: #777f73; font-size: 11px; }
+      .ladder { display: grid; gap: 5px; }
+      .ladder-tier { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: stretch; min-height: 61px; overflow: hidden; border: 1px solid #ece9df; border-radius: 11px; background: #fff; }
+      .tier-name { display: grid; align-content: center; padding: 8px; background: #f0f1e9; color: #6d756a; font-size: 10px; font-weight: 800; line-height: 1.35; text-align: center; }
+      .ladder-tier:first-child .tier-name { background: #ede5c9; color: #80672d; }
+      .ladder-tier:last-child .tier-name { background: #f2e5df; color: #956559; }
+      .tier-person { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px; }
+      .tier-avatar { display: grid; flex: 0 0 auto; width: 31px; height: 31px; place-items: center; border-radius: 10px; background: #f3f1eb; font-size: 16px; }
+      .tier-person-copy { min-width: 0; }
+      .tier-person-copy strong { display: block; overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+      .tier-person-copy small { display: block; margin-top: 3px; color: #838a80; font-size: 10px; }
+      .ladder-empty { padding: 19px 10px; color: #878c82; font-size: 12px; line-height: 1.7; text-align: center; }
+      .ladder-empty b { display: block; margin-bottom: 4px; color: #626c60; font-size: 13px; }
+      .privacy-note { display: flex; gap: 8px; margin: 12px 0 0; padding: 10px; border-radius: 9px; background: #f8f6f0; color: #84877d; font-size: 10px; line-height: 1.55; }
+      .rules-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+      .rules-list li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 9px; color: #737a70; font-size: 11px; line-height: 1.55; }
+      .rule-icon { display: grid; width: 23px; height: 23px; place-items: center; border-radius: 8px; background: #edf2e9; color: #587754; font-size: 12px; }
+      .rules-list strong { display: block; margin-bottom: 2px; color: #3d483d; font-size: 11px; }
+      .site-footer { display: flex; justify-content: space-between; gap: 20px; padding: 18px 0 27px; border-top: 1px solid #e3dfd5; color: #8b9086; font-size: 10px; }
+
+      .overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 18px; background: rgba(28, 36, 29, .45); backdrop-filter: blur(6px); }
+      .dialog { width: min(100%, 640px); max-height: min(91vh, 860px); overflow: auto; border: 1px solid #e7e1d4; border-radius: 20px; background: var(--paper); box-shadow: 0 30px 100px rgba(16, 22, 17, .25); }
+      .dialog-header { display: flex; justify-content: space-between; gap: 14px; padding: 22px 23px 16px; border-bottom: 1px solid var(--line); }
+      .dialog-header h2 { margin: 0; font-size: 22px; letter-spacing: -.05em; }
+      .dialog-header p { margin: 5px 0 0; color: #868c82; font-size: 11px; }
+      .close-button { flex: 0 0 auto; width: 34px; height: 34px; border: 1px solid #e2dfd6; border-radius: 10px; background: white; cursor: pointer; }
+      .dialog-body { padding: 18px 23px 23px; }
+      .exam-banner { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 11px; margin-bottom: 15px; padding: 13px; border: 1px solid #ebe5d7; border-radius: 12px; background: #fbfaf5; }
+      .exam-avatar { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 14px; background: #e8ede1; font-size: 23px; }
+      .exam-banner strong { display: block; font-size: 12px; }
+      .exam-banner small { display: block; margin-top: 4px; color: #868b80; font-size: 10px; }
+      .sealed { margin: 0 0 16px; color: #a06c60; font: 700 10px ui-monospace, monospace; text-align: center; }
+      .exam-question { margin: 0 0 13px; padding: 13px; border: 1px solid #e9e5db; border-radius: 12px; }
+      .exam-question legend { max-width: 100%; padding: 0 5px; color: #3d483d; font-size: 13px; font-weight: 800; line-height: 1.6; }
+      .exam-number { display: inline-block; margin-right: 4px; color: #8d977d; font: 800 11px ui-monospace, monospace; }
+      .exam-options { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+      .exam-option { display: flex; align-items: start; gap: 8px; min-width: 0; padding: 10px; border: 1px solid #e8e5dc; border-radius: 9px; background: #fff; color: #60685d; cursor: pointer; font-size: 11px; line-height: 1.5; text-align: left; }
+      .exam-option:has(input:checked) { border-color: #789474; background: #f2f6ef; color: #2f5038; }
+      .exam-option input { flex: 0 0 auto; margin: 2px 0 0; accent-color: var(--green); }
+      .dialog-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 15px; }
+      .dialog-actions .primary-button { flex: 1; }
+      .name-panel { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 10px; margin: 14px 0; padding: 13px; border: 1px solid #e9e5db; border-radius: 12px; }
+      .name-panel label { display: block; margin-bottom: 6px; color: #636c60; font-size: 10px; font-weight: 800; }
+      .name-panel .input { min-height: 39px; }
+      .result-score { display: grid; justify-items: center; padding: 10px 0 18px; }
+      .score-ring { display: grid; width: 114px; height: 114px; place-items: center; border: 7px solid #dfead9; border-radius: 50%; background: #f6f8f2; color: var(--green); font-weight: 900; }
+      .score-ring strong { font-size: 31px; letter-spacing: -.07em; }
+      .score-ring span { margin-left: -25px; margin-top: 31px; color: #81897c; font-size: 11px; }
+      .result-title { margin: 13px 0 0; font-size: 20px; letter-spacing: -.05em; }
+      .result-line { max-width: 410px; margin: 6px 0 0; color: #737a70; font-size: 12px; line-height: 1.6; text-align: center; }
+      .answer-review { display: grid; gap: 8px; }
+      .review-row { display: grid; grid-template-columns: 31px minmax(0, 1fr); gap: 8px; padding: 10px; border: 1px solid #ece9e1; border-radius: 10px; }
+      .review-row.correct { background: #f6f9f3; }
+      .review-row.wrong { background: #fcf6f3; }
+      .review-index { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 8px; background: #eeeee7; color: #677160; font: 800 10px ui-monospace, monospace; }
+      .review-copy strong { display: block; color: #404a3e; font-size: 11px; line-height: 1.5; }
+      .review-copy small { display: block; margin-top: 4px; color: #7c8277; font-size: 10px; line-height: 1.55; }
+      .review-copy small b { color: #435742; }
+      .share-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 14px; padding: 10px; border: 1px solid #e5e3da; border-radius: 11px; background: #faf9f5; }
+      .share-url { min-width: 0; overflow: hidden; align-self: center; color: #687366; font: 10px ui-monospace, monospace; text-overflow: ellipsis; white-space: nowrap; }
+      .share-box .secondary-button { min-height: 35px; padding-inline: 11px; font-size: 10px; }
+      .result-ladder { margin-top: 16px; padding-top: 15px; border-top: 1px solid var(--line); }
+      .result-ladder h3 { margin: 0 0 10px; font-size: 13px; }
+      .ladder-row { display: grid; grid-template-columns: 25px 32px minmax(0, 1fr) auto; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid #efede6; border-radius: 9px; background: white; }
+      .ladder-row + .ladder-row { margin-top: 5px; }
+      .ladder-row.me { border-color: #bfd0b6; background: #f4f8f0; }
+      .rank { color: #81897d; font: 800 10px ui-monospace, monospace; text-align: center; }
+      .ladder-row strong { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+      .ladder-row small { color: #778073; font-size: 10px; }
+      .toast { position: fixed; right: 20px; bottom: 20px; z-index: 30; max-width: min(420px, calc(100% - 40px)); padding: 12px 15px; border-radius: 11px; background: #26392b; color: white; box-shadow: 0 10px 30px rgba(0,0,0,.18); font-size: 12px; line-height: 1.5; }
+      .hidden { display: none !important; }
+
+      @media (max-width: 850px) {
+        .hero-stamp { top: 14px; right: 0; width: 76px; height: 76px; font-size: 9px; }
+        .hero-stamp b { font-size: 18px; }
+        .hero-pencil { top: 15px; left: 0; font-size: 35px; }
+        .workspace { grid-template-columns: minmax(0, 1fr) minmax(250px, .68fr); gap: 14px; }
+        .paper { padding: 22px; }
+      }
+
+      @media (max-width: 680px) {
+        .site-header, .main, .site-footer { width: min(100% - 30px, 520px); }
+        .site-header { padding: 16px 0; }
+        .header-note { max-width: 130px; font-size: 9px; text-align: right; }
+        .brand { font-size: 14px; }
+        .brand-mark { width: 33px; height: 33px; border-radius: 12px; }
+        .hero { padding: 51px 0 25px; }
+        .hero h1 { max-width: 460px; font-size: clamp(42px, 11.5vw, 61px); }
+        .hero-copy { max-width: 380px; margin-top: 12px; font-size: 12px; }
+        .hero-stamp { top: 5px; right: 1px; width: 59px; height: 59px; font-size: 7px; }
+        .hero-stamp b { font-size: 14px; }
+        .hero-pencil { top: 0; left: 2px; font-size: 27px; }
+        .workspace { grid-template-columns: minmax(0, 1fr); gap: 13px; padding-top: 4px; padding-bottom: 45px; }
+        .paper { padding: 18px 15px; border-radius: 16px; }
+        .paper::before { left: 10px; }
+        .paper-head { padding-left: 8px; }
+        .paper h2 { font-size: 20px; }
+        .question-controls, .question-list { padding-left: 8px; }
+        .add-question { width: calc(100% - 8px); margin-left: 8px; }
+        .form-actions, .fine-print { margin-left: 8px; }
+        .form-actions .primary-button, .form-actions .secondary-button { flex: 1 1 125px; }
+        .side-column { grid-template-columns: minmax(0, 1fr); }
+        .side-card { padding: 16px; border-radius: 16px; }
+        .site-footer { flex-direction: column; gap: 5px; }
+        .dialog { border-radius: 16px; }
+        .dialog-header, .dialog-body { padding-inline: 16px; }
+        .exam-options { grid-template-columns: 1fr; }
+        .exam-question { padding: 10px; }
+      }
+
+      @media (max-width: 380px) {
+        .identity-row { grid-template-columns: minmax(0, 1fr) 60px; gap: 7px; }
+        .question-card { padding: 10px; }
+        .option-input { font-size: 11px; }
+        .category-select { max-width: 112px; font-size: 10px; }
+      }
+    </style>
+    <link rel="stylesheet" href="./enhancements.css">
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="site-header">
+        <a class="brand" href="./" aria-label="懂个锤子首页"><span class="brand-mark">✎</span><span>懂个锤子 · 不挂科</span></a>
+        <nav class="header-actions" aria-label="网站导航"><button class="nav-button" id="friend-link" type="button">朋友的卷子</button><button class="nav-button" id="my-quizzes" type="button">我的卷子</button></nav>
+      </header>
+
+      <main class="main">
+        <section class="hero" aria-labelledby="hero-title">
+          <span class="hero-pencil" aria-hidden="true">✳</span>
+          <div class="hero-stamp" aria-hidden="true"><b>100</b>不挂科<br>祝福指数</div>
+          <p class="eyebrow">期末测试 · 朋友默契</p>
+          <h1 id="hero-title">这题你会选，<br><em>我猜得到吗？</em></h1>
+          <p class="hero-copy">出十道情景题，选出你真实会做的事。发给朋友猜一猜，看看谁才是真的懂你。</p>
+        </section>
+
+        <section class="workspace" aria-label="出题工作台">
+          <section class="paper" aria-labelledby="creator-title">
+            <div class="paper-head">
+              <div>
+                <p class="paper-kicker">FINAL EXAM / 2026</p>
+                <h2 id="creator-title">先出一份你的卷子</h2>
+                <p class="paper-subtitle">每题选一个你真的会选的答案</p>
+              </div>
+              <span class="paper-counter" id="question-counter">10 / 10</span>
+            </div>
+
+            <form id="creator-form">
+              <label class="field-label" for="owner-name">出题人昵称 <span aria-hidden="true">*</span></label>
+              <div class="identity-row">
+                <input class="input" id="owner-name" name="ownerName" maxlength="24" placeholder="写个朋友认得出的名字" autocomplete="nickname" required>
+                <label class="avatar-upload" for="owner-photo" title="选填，上传头像"><img id="owner-avatar-preview" class="cat-avatar" width="44" height="44" alt="出题人头像"><input id="owner-photo" type="file" accept="image/png,image/jpeg,image/webp" hidden><span>换头像</span></label>
+              </div>
+              <div class="avatar-help"><span>头像选填 · 默认原创小猫</span><button class="text-button" id="reset-avatar" type="button">恢复小猫</button></div>
+              <label class="field-label" for="signature">卷首签名 <span style="color:#999;font-weight:500">选填</span></label>
+              <input class="input" id="signature" name="signature" maxlength="64" placeholder="比如：来猜猜我会怎么选 😏">
+
+              <div class="question-controls">
+                <strong>你的十道情景题</strong>
+                <select class="category-select" id="category-filter" aria-label="题目分类">
+                  <option value="全部情景">浏览全部情景</option>
+                  <option>期末状态</option>
+                  <option>校园日常</option>
+                  <option>社交反应</option>
+                  <option>两难选择</option>
+                </select>
+              </div>
+              <div class="question-list" id="question-list"></div>
+              <div class="question-add-actions"><button class="add-question" id="add-question" type="button">＋ 自己写一道</button><button class="add-question" id="open-bank" type="button">从题库挑题</button></div>
+              <p class="fine-print" id="draft-status" role="status">草稿自动保存在本机</p>
+
+              <div class="form-actions">
+                <button class="primary-button" type="submit">生成我的卷子 <span aria-hidden="true">↗</span></button>
+                <button class="secondary-button" id="preview-button" type="button">预览试卷</button>
+              </div>
+              <p class="fine-print">填好昵称、十道题和每题的真实选择后，就能生成朋友可打开的答题链接。</p>
+            </form>
+          </section>
+
+          <aside class="side-column">
+            <section class="side-card" aria-labelledby="ladder-title">
+              <div class="side-heading"><h3 id="ladder-title">不挂科天梯</h3><span>猜中越多，爬得越高</span></div>
+              <p class="ladder-note" id="home-ladder-note">还没有卷子，出一份试试吧</p>
+              <div class="ladder" id="home-ladder">
+                <div class="ladder-tier"><div class="tier-name">👑<br>保送区</div><div class="ladder-empty"><b>空位等懂王</b>猜中 9–10 题</div></div>
+                <div class="ladder-tier"><div class="tier-name">稳过区</div><div class="ladder-empty">猜中 7–8 题</div></div>
+                <div class="ladder-tier"><div class="tier-name">擦线区</div><div class="ladder-empty">猜中 5–6 题</div></div>
+                <div class="ladder-tier"><div class="tier-name">补考区</div><div class="ladder-empty">猜中 3–4 题</div></div>
+                <div class="ladder-tier"><div class="tier-name">重修区</div><div class="ladder-empty">猜中 0–2 题</div></div>
+              </div>
+              <p class="privacy-note"><span aria-hidden="true">ⓘ</span><span>当前是静态测试版，榜单只保存在这台设备的浏览器里。</span></p>
+            </section>
+
+            <section class="side-card" aria-labelledby="steps-title">
+              <div class="side-heading"><h3 id="steps-title">玩起来只要三步</h3><span>无账号 · 免授权</span></div>
+              <ol class="rules-list">
+                <li><span class="rule-icon">1</span><span><strong>挑题并选自己的答案</strong>情景可改，选项也能换成你平常会说的话。</span></li>
+                <li><span class="rule-icon">2</span><span><strong>把链接发给朋友</strong>他们猜的是你会怎么选，不需要知道你的隐私。</span></li>
+                <li><span class="rule-icon">3</span><span><strong>交卷看默契</strong>出分后对照答案，再看看自己爬到天梯哪一层。</span></li>
+              </ol>
+            </section>
+          </aside>
+        </section>
+      </main>
+
+      <footer class="site-footer"><span>懂个锤子 · 祝你期末不挂科</span><button class="text-button" id="privacy-button" type="button">使用与隐私说明</button><span>趣味祝福，不代表真实成绩预测</span></footer>
+    </div>
+
+    <section id="dialog-root" class="hidden"></section>
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>
