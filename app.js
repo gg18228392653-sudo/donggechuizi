@@ -1,478 +1,141 @@
 (() => {
-  'use strict';
+ 'use strict';
+ const LEGACY_BANK = [
+ [0,'考前一天发现还有三章没复习，你会？','通宵硬背','摆烂睡觉','先去求个好运','挑重点突击'],
+ [0,'考场上有一道大题完全不会，你会？','硬着头皮写思路','先空着','再读三遍题干','先做下一题'],
+ [0,'室友说“复习完了”，可你知道他刚开始，你会？','直接揭穿','配合演一下','笑笑不说话','拉他一起学'],
+ [0,'成绩出来，发现自己刚好压线及格，你会？','长舒一口气','截图发群','默默关掉页面','发誓下次努力'],
+ [1,'食堂排队时，前面有人插队，你会？','直接提醒','默默忍了','和朋友吐槽','找阿姨协调'],
+ [1,'快递到了，但很晚了不想去取，你会？','马上去拿','拖到明天','叫跑腿','问室友能否顺路'],
+ [1,'明天早八，今晚朋友喊你开一局，你会？','直接拒绝','就打一局','先设三个闹钟','看是谁喊的'],
+ [1,'临时通知明天的课取消了，你会？','补个长觉','约朋友出门','把作业写完','先开心发群'],
+ [2,'朋友临时放你鸽子，你会？','直接说不开心','记在心里','笑笑说没事','自己照常去玩'],
+ [2,'群里有人发了个冷场的梗，你会？','发个表情救场','装没看见','私聊问他咋了','接着发更冷的梗'],
+ [2,'和不太熟的人一起坐电梯，只剩两个人，你会？','主动搭话','低头看手机','礼貌微笑','盯着楼层数字'],
+ [2,'有人当面夸你，你会？','大方接受','连忙否认','反夸回去','一时不知道说啥'],
+ [3,'期末周，喜欢的游戏更新了大版本，你会？','先玩再说','忍住不玩','学一会玩一会','考完再玩'],
+ [3,'和朋友吃饭结账，你通常会？','主动请客','提议 AA','看关系和金额','这次我请下次你请'],
+ [3,'截止时间前一小时，文档还差一半，你会？','拼命赶完','问能否延期','先做最重要的','交现有版本再解释'],
+ [3,'发现朋友悄悄努力，成绩超过了你，你会？','真心祝福','有点酸但祝贺','拉他带自己学','假装没注意'],
+ [0,'复习搭子突然说自己不考这门了，你会？','继续按计划学','立刻找新搭子','问清楚再决定','先震惊十分钟'],
+ [1,'外卖送错了你没吃过的菜，你会？','联系商家处理','先尝尝再说','换回自己点的','看差价再决定'],
+ [2,'朋友突然发来一句“在吗”，你会？','马上回在','先问什么事','忙完再回','发个表情试探'],
+ [3,'周末只有半天空闲，你更想？','窝着补觉','和朋友吃饭','出门随便逛逛','把惦记的事做完'],
+ [0,'复习到一半，发现大家用的资料版本不同，你会？','先核对考试范围','全部都看','跟着大多数人','坚持手头这一版'],
+ [1,'下雨了，伞只够遮一个半人，你会？','让朋友多遮点','一起挤着走','找地方等雨停','叫车回去'],
+ [2,'朋友拍了张你很搞笑的照片，想发群里，你会？','发吧开心就好','先让自己看看','坚决拦住','先给他也拍一张'],
+ [3,'喜欢的东西打折，但这个月预算快没了，你会？','先买再说','忍住等下次','算算还能省多少','问朋友值不值得']
+ ];
+ const BANK = [[0,"期末天降一项福利，你点哪项？","这门直接给60分","考前多放三天假","带一页小抄进场","总评额外加10分"],[0,"复习耳机有四个频道，你停在哪个？","彻底安静","下雨白噪音","没有歌词的纯音乐","熟到会跟唱的歌"],[0,"考试突然改形式，你投哪一票？","开卷笔试","十分钟口试","交一篇小论文","录一段讲解视频"],[0,"复习小组分工，你认领哪个岗位？","带大家讲例题","整理速记小卡","安排进度和休息","出模拟题考大家"],[0,"最后一门考完，庆祝的钱先花给谁？","烤肉店老板","电影院售票员","新书的作者","游戏里的纸片人"],[0,"给期末周的自己发工牌，你选哪个头衔？","低空飞行员","凌晨守塔人","考点收藏家","临场魔术师"],[0,"自习室剩下这四张桌子，你坐哪张？","靠窗的单人桌","墙角的安静小桌","门边方便溜的桌","热闹的中间长桌"],[0,"期末周能留一个读档点，你存在哪一刻？","开始复习之前","刚背完书的晚上","走进考场之前","准备交卷的那秒"],[1,"免费早餐券今天到期，你拿它换哪份？","豆浆和烧麦","手抓饼加鸡排","热汤粉加卤蛋","咖啡和可颂"],[1,"宿舍门口装一个神奇按钮，你希望它干嘛？","一键洗完所有衣服","外卖直接传到桌上","自动驱走整屋蚊子","关门就隔绝噪音"],[1,"周末校车开往四个终点，你上哪辆？","看日落的海边","有猫的旧书店","热闹的美食夜市","能逛一天的漫展"],[1,"奶茶店请你命名新品，你会印哪个名字？","今天也没早八","芋事不决","吨吨吨研究所","别管我几分糖"],[1,"宿舍电影夜轮到你点片，你按哪个封面？","爆笑到捶床的喜剧","互相抓袖子的恐怖片","看完缓很久的文艺片","一起猜凶手的悬疑片"],[1,"手机壳背面要贴一张贴纸，你挑哪张？","表情很欠的猫","糊糊的海边照片","极简的一颗星","理直气壮的暴富咒"],[1,"班级合照给你留四个位置，你往哪站？","正中间扛横幅","最边上比个耶","后排露半个脑袋","镜头后面当摄影师"],[1,"校园多开一家24小时店，你最想要哪家？","热汤面馆","有躺椅的书店","能唱歌的练习室","随时开局的游戏屋"],[2,"朋友发来“我有个大胆的想法”，你先回？","说，带我一个","先说违不违法","预算多少？","我有种不祥的预感"],[2,"朋友突然夸你“今天怎么这么好看”，你回？","终于发现了？","你是不是有事求我","嘿嘿，谢谢你","好看也不给你偷走"],[2,"朋友说“准备了个惊喜给你”，你最像哪句？","是什么？快剧透！","别说，我要自己拆","别花太多钱啊","该不会是补作业吧"],[2,"朋友迟到20分钟，刚发“马上到”，你回？","我先点吃的了","给个准确到达时间","罚你请我喝一杯","行，我再逛一圈"],[2,"群里约饭，大家第八次说“随便”，你发？","那就火锅，六点见","投票吧，列三家","我不吃香菜，别的行","你们定好再叫我"],[2,"朋友发你一张丑照，说“想设成头像”，你回？","大胆用，我很有梗","用可以，别带我名字","先让我挑一张别的","不行，这张我真介意"],[2,"和朋友闹别扭后，收到一张猫图，你会回？","猫留下，人继续哄","这是打算和好了？","先把刚才的事说清","再发两张就原谅你"],[2,"朋友找你吐槽，你想先收到哪句提示？","只想吐槽，陪我骂","帮我想个解决办法","看看是不是我想多了","给我讲点别的转移下"],[3,"神秘快递送来一张能力券，你拆哪封？","瞬移十次","暂停时间半小时","和动物聊天一天","今晚的梦由你导演"],[3,"租房预算相同，你愿意签哪间？","大房间，但通勤一小时","小房间，下楼就到学校","独居老房，没电梯","新房有电梯，要合租"],[3,"系统准你永久删除一种麻烦，你删哪项？","起床后的困劲","总来咬你的蚊子","所有排队等待","东西突然找不到"],[3,"免费旅行名额落到你头上，你接受哪组条件？","海岛七天，全程没网","城市三天，每天暴走","雪山五天，早上五点起","古镇两天，要独自出发"],[3,"朋友开店请你当一天老板，你接哪家？","凌晨开门的面包店","随时会被猫踩的花店","客人都来聊天的酒馆","没人说话的旧书店"],[3,"生活能多一个设定，你愿意接受哪个？","永不迟到，但每天早醒","吃不胖，但尝不出甜味","永远走运，但只限小事","存款翻倍，但一年不网购"],[3,"未来的你寄来一件礼物，你打开哪个盒子？","十年后的某天录像","现在最需要的一条建议","未来会喜欢的一首歌","一张没有日期的车票"],[3,"月亮便利店要打烊了，你拿哪件结账？","一罐今晚就生效的好梦","一份持续一天的勇气","一小时恰到好处的幸运","一张能用一次的传送票"]];
+ const CATS=['期末状态','校园日常','社交反应','两难选择'],L=['A','B','C','D'],KEY='donggechuizi.static.v2';
+ const ICONS={
+  arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',
+  left:'<path d="m14 6-6 6 6 6"/>',
+  right:'<path d="m10 6 6 6-6 6"/>',
+  upRight:'<path d="M7 17 17 7M7 7h10v10"/>',
+  check:'<path d="m5 12 4 4L19 6"/>',
+  close:'<path d="m6 6 12 12M6 18 18 6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  refresh:'<path d="M20 10a8 8 0 0 0-14-4L3 9m0-6v6h6M4 14a8 8 0 0 0 14 4l3-3m0 6v-6h-6"/>',
+  edit:'<path d="m16 3 5 5M4 20l5-1L21 7a2 2 0 0 0-5-5L4 14l-1 7 7-2"/>',
+  photo:'<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+  share:'<path d="M12 16V3m-5 5 5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+  document:'<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6m-6 4h6m-6 4h3"/>'
+ };
+ const icon=(name,extra='')=>`<svg class="ui-icon ${extra}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]||ICONS.arrow}</svg>`;
+ const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const id=()=>crypto.randomUUID?.()||`${Date.now().toString(36)}-${Math.random().toString(36).slice(2,12)}`;
+ const cat='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none"><rect width="100" height="100" rx="30" fill="#f0eadd"/><path d="M25 44V24l18 11h14l18-11v20c6 5 9 11 9 18 0 16-15 24-34 24S16 78 16 62c0-7 3-13 9-18Z" fill="#fffdf6" stroke="#343833" stroke-width="3.5" stroke-linejoin="round"/><path d="M36 55v5m28-5v5" stroke="#343833" stroke-width="4" stroke-linecap="round"/><path d="m46 66 4 3 4-3m-4 3v5" stroke="#343833" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 62h9m44 0h9M20 70h8m44 0h8" stroke="#343833" stroke-width="2" stroke-linecap="round"/></svg>';
+ const animalNames=['奶油猫','草莓兔','薄荷蛙','蓝鲸鱼','蜜糖熊','紫薯猫'];
+ const animalColors=[['#fff1d1','#f8ce7d'],['#ffe1e8','#fffaf7'],['#dff0d3','#b4d58b'],['#ddedff','#97c8f1'],['#f4e4d9','#cda789'],['#eee4fb','#d2b4eb']];
+ function animalSvg(index){const [bg,fill]=animalColors[index]||animalColors[0];const eyes='<path d="M38 53v3m24-3v3" stroke="#51483f" stroke-width="4" stroke-linecap="round"/><ellipse cx="30" cy="61" rx="5" ry="3" fill="#ec9e9c" opacity=".7"/><ellipse cx="70" cy="61" rx="5" ry="3" fill="#ec9e9c" opacity=".7"/>';
+ let shape='';
+ if(index===1)shape='<ellipse cx="36" cy="28" rx="9" ry="19" fill="'+fill+'"/><ellipse cx="64" cy="28" rx="9" ry="19" fill="'+fill+'"/><ellipse cx="36" cy="28" rx="3" ry="12" fill="#f4bdcb"/><ellipse cx="64" cy="28" rx="3" ry="12" fill="#f4bdcb"/><ellipse cx="50" cy="59" rx="32" ry="27" fill="'+fill+'"/>';
+ else if(index===2)shape='<circle cx="32" cy="36" r="14" fill="'+fill+'"/><circle cx="68" cy="36" r="14" fill="'+fill+'"/><ellipse cx="50" cy="58" rx="36" ry="28" fill="'+fill+'"/><path d="M38 65q12 10 24 0" stroke="#688a47" stroke-width="3" stroke-linecap="round" fill="none"/>';
+ else if(index===3)shape='<path d="M17 60c-1-22 18-32 37-26 17 5 17 20 21 22l14-12c6 17-2 25-15 27-8 18-52 21-57-11Z" fill="'+fill+'"/><path d="M33 76q18 9 31-1" stroke="#fffaf4" stroke-width="7" stroke-linecap="round"/><path d="M46 28v-9m-7 4 7-4 7 4" stroke="#75b8e7" stroke-width="3" stroke-linecap="round"/><circle cx="42" cy="52" r="3" fill="#51483f"/><path d="M48 63q5 5 10 0" stroke="#51483f" stroke-width="2.5" stroke-linecap="round" fill="none"/>';
+ else if(index===4)shape='<circle cx="26" cy="34" r="13" fill="'+fill+'"/><circle cx="74" cy="34" r="13" fill="'+fill+'"/><ellipse cx="50" cy="57" rx="34" ry="29" fill="'+fill+'"/><ellipse cx="50" cy="66" rx="13" ry="10" fill="#f6e6ce"/>';
+ else shape='<path d="M20 48 22 21 42 34h16l20-13 2 27c6 7 7 20 0 28-10 15-50 15-60 0-7-8-6-21 0-28Z" fill="'+fill+'"/><path d="m27 31 9 7-9 5m46-12-9 7 9 5" fill="#edae9f"/>';
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="32" fill="${bg}"/>${shape}${index===3?'':eyes}${[0,1,4,5].includes(index)?'<path d="m46 64 4 3 4-3m-4 3v5" stroke="#51483f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>':''}</svg>`;}
+ const defaultAvatar=`data:image/svg+xml,${encodeURIComponent(animalSvg(0))}`;
+ const validAvatar=p=>validPhoto(p)||(typeof p==='string'&&/^animal:[0-5]$/.test(p));
+ const avatarSource=p=>typeof p==='string'&&/^animal:[0-5]$/.test(p)?`data:image/svg+xml,${encodeURIComponent(animalSvg(Number(p.slice(-1))))}`:validPhoto(p)?p:defaultAvatar;
+ const validPhoto=p=>typeof p==='string'&&p.length<=9000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p);
+ const avatar=(p,cls='avatar')=>`<img class="${cls}" src="${esc(avatarSource(p))}" alt="头像" width="44" height="44">`;
+ const bankQ=i=>({category:CATS[BANK[i][0]],prompt:BANK[i][1],options:BANK[i].slice(2),answer:-1});
+ const legacyQ=i=>({category:CATS[LEGACY_BANK[i][0]],prompt:LEGACY_BANK[i][1],options:LEGACY_BANK[i].slice(2),answer:-1});
+ const defaultQuestionSlots=[0,8,16,24,1,9,17,25,4,30];
+ const validQ=(q,answered=true)=>q&&CATS.includes(q.category)&&typeof q.prompt==='string'&&q.prompt.length<=120&&(!answered||q.prompt.trim())&&Array.isArray(q.options)&&q.options.length===4&&q.options.every(o=>typeof o==='string'&&o.length<=50&&(!answered||o.trim()))&&Number.isInteger(q.answer)&&q.answer>=(answered?0:-1)&&q.answer<4;
+ const validQuiz=q=>q&&typeof q.id==='string'&&/^[\w-]{5,80}$/.test(q.id)&&typeof q.ownerName==='string'&&q.ownerName.trim()&&q.ownerName.length<=24&&typeof q.signature==='string'&&q.signature.length<=64&&Array.isArray(q.questions)&&q.questions.length===10&&q.questions.every(x=>validQ(x));
+ let store={};try{store=JSON.parse(localStorage.getItem(KEY)||'{}');if(!store||typeof store!=='object'||Array.isArray(store))store={};}catch{}
+ for(const k of ['quizzes','attempts','answerDrafts'])if(!store[k]||typeof store[k]!=='object'||Array.isArray(store[k]))store[k]={};
+ let state={page:'home'},q=null,attempt=null,answerDraft=null,toastTimer,focusBefore,libTab='mine',libPage=0,photoTarget='creator';
+ let draft={ownerName:'',ownerAvatar:'',signature:'',questions:defaultQuestionSlots.map(bankQ),step:0};
+ if(store.draft&&Array.isArray(store.draft.questions)&&store.draft.questions.length===10&&store.draft.questions.every(x=>validQ(x,false))){draft={...draft,...store.draft,ownerName:String(store.draft.ownerName||'').slice(0,24),ownerAvatar:validAvatar(store.draft.ownerAvatar)?store.draft.ownerAvatar:'',signature:String(store.draft.signature||'').slice(0,64)};}
+ if(store.draft?.questions?.every(item=>LEGACY_BANK.some(row=>row[1]===item.prompt&&row.slice(2).every((option,index)=>option===item.options[index])))){draft.questions=defaultQuestionSlots.map(bankQ);draft.step=0;store.draft=structuredClone(draft);try{localStorage.setItem(KEY,JSON.stringify(store));}catch{}}
+ const screen=$('#screen'),overlay=$('#overlay');
+ function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,3300);}
+ let storageWarning=false;
+ function save(){try{localStorage.setItem(KEY,JSON.stringify(store));storageWarning=false;return true;}catch{if(!storageWarning){toast('本机存储不可用，关闭前记得复制卷子链接');storageWarning=true;}return false;}}
+ function saveDraft(){store.draft=structuredClone(draft);save();}
+ function go(page,extra={}){closeSheet();document.activeElement?.blur?.();const old=state;state={page,...extra};render();screen.dataset.direction=typeof extra.index==='number'&&extra.index<(old.index||0)?'back':'forward';screen.scrollTop=0;screen.focus({preventScroll:true});if(page==='result'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)confetti();updateViewport();}
+ function header(context,back,counter=''){return `<div class="step-head"><button class="back-btn" data-action="${back}" aria-label="返回">${icon('left')}</button><span class="context">${esc(context)}</span>${counter?`<span class="counter">${counter}</span>`:''}</div>`;}
+ function primary(text,action,disabled=false){return `<button class="primary" data-action="${action}" ${disabled?'disabled':''}><span>${text}</span>${icon(action==='share'?'share':action==='copy'?'copy':'arrow','action-icon')}</button>`;}
+ function progress(index,answers,mode){return `<nav class="progress" aria-label="题目进度">${Array.from({length:10},(_,i)=>`<button class="${i===index?'current':answers[i]>=0?'done':''}" data-jump="${i}" data-mode="${mode}" aria-label="第 ${i+1} 题${answers[i]>=0?'，已选':''}" ${i===index?'aria-current="step"':''}></button>`).join('')}</nav>`;}
+ function currentQuiz(){return {id:id(),ownerName:draft.ownerName.trim(),ownerAvatar:draft.ownerAvatar,signature:draft.signature.trim(),questions:structuredClone(draft.questions)};}
+ function pack(item){const qs=item.questions.map(question=>[CATS.indexOf(question.category),question.prompt,...question.options,question.answer]);let binary='';for(const byte of new TextEncoder().encode(JSON.stringify([2,item.id,item.ownerName,item.ownerAvatar,item.signature,qs])))binary+=String.fromCharCode(byte);return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+ function unpack(value){if(value.length>96000||!/^[\w-]+$/.test(value))throw Error();const binary=atob(value.replace(/-/g,'+').replace(/_/g,'/'));const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(binary,c=>c.charCodeAt(0))));if(!Array.isArray(d)||d.length!==6||d[0]!==2||!Array.isArray(d[5]))throw Error();const questions=d[5].map(row=>{if(!Array.isArray(row))throw Error();if(row.length===2&&Number.isInteger(row[0])&&LEGACY_BANK[row[0]])return {...legacyQ(row[0]),answer:row[1]};if(row.length===7&&CATS[row[0]])return {category:CATS[row[0]],prompt:row[1],options:row.slice(2,6),answer:row[6]};throw Error();});const item={id:d[1],ownerName:d[2],ownerAvatar:validAvatar(d[3])?d[3]:'',signature:d[4],questions};if(!validQuiz(item))throw Error();return item;}
+ function shareUrl(item=q){const url=new URL(location.href);url.search='';url.hash=`quiz=${pack(item)}`;return url.href;}
+ function routeQuiz(item){history.replaceState(null,'',shareUrl(item));}
+ function clearRoute(){history.replaceState(null,'',location.pathname);}
+ function remember(item,mine=false){const old=store.quizzes[item.id];store.quizzes[item.id]={quiz:item,mine:mine||old?.mine===true,createdAt:old?.createdAt||Date.now()};const keys=Object.keys(store.quizzes).sort((a,b)=>store.quizzes[b].createdAt-store.quizzes[a].createdAt);for(const key of keys.slice(100)){delete store.quizzes[key];delete store.attempts[key];delete store.answerDrafts[key];}save();}
+ function attempts(){return (Array.isArray(store.attempts[q?.id])?store.attempts[q.id]:[]).filter(a=>a&&typeof a.id==='string'&&typeof a.nickname==='string'&&Number.isInteger(a.score)&&a.score>=0&&a.score<=10&&Array.isArray(a.answers)&&a.answers.length===10&&a.answers.every(x=>Number.isInteger(x)&&x>=0&&x<4)).slice().sort((a,b)=>b.score-a.score||a.createdAt-b.createdAt);}
+ const latest=()=>attempts().sort((a,b)=>b.createdAt-a.createdAt)[0];
+ const tier=s=>s>=9?0:s>=7?1:s>=5?2:s>=3?3:4,tiers=['保送区','稳过区','擦线区','补考区','重修区'];
+ function identity(answering=false){const data=answering?answerDraft:draft;return `${header(answering?'准备猜 TA':'给卷子签个名',answering?'ladder':'home')}<h1 class="big-heading identity-heading">${answering?'这次，<span>你来猜。</span>':'先让朋友<span>认出你。</span>'}</h1><form class="identity-card" id="identity-form"><div class="identity-avatar-row"><button class="avatar-picker" type="button" data-action="photo" aria-label="更换头像">${avatar(data.avatar||data.ownerAvatar)}<span class="plus">${icon('edit')}</span></button><button class="avatar-change-label" type="button" data-action="photo">换个小可爱${icon('right')}</button></div><label class="input-wrap"><span class="field-label">${answering?'答题昵称':'你的昵称'}</span><input class="input" id="person-name" maxlength="24" autocomplete="nickname" placeholder="朋友怎么叫你？" value="${esc(answering?data.nickname:data.ownerName)}" required></label>${!answering?`<label class="input-wrap"><span class="field-label">给朋友留句话 <span class="optional">选填</span></span><input class="input signature" id="person-signature" maxlength="64" placeholder="猜不中，请我喝奶茶。" value="${esc(draft.signature)}"></label>`:''}</form><div class="action-bar">${primary(answering?'准备好了，开猜':'就这个，去出题','identity-next')}</div>`;}
 
-  const CATEGORIES = ['期末状态', '校园日常', '社交反应', '两难选择'];
-  const LETTERS = ['A', 'B', 'C', 'D'];
-  // Existing links refer to these indexes. Append new questions without reordering.
-  const BANK = [
-    [0, '考前一天发现还有三章没复习，你会？', '通宵硬背', '摆烂睡觉', '先去求个好运', '挑重点突击'],
-    [0, '考场上有一道大题完全不会，你会？', '硬着头皮写思路', '先空着', '再读三遍题干', '先做下一题'],
-    [0, '室友说“复习完了”，可你知道他刚开始，你会？', '直接揭穿', '配合演一下', '笑笑不说话', '拉他一起学'],
-    [0, '成绩出来，发现自己刚好压线及格，你会？', '长舒一口气', '截图发群', '默默关掉页面', '发誓下次努力'],
-    [1, '食堂排队时，前面有人插队，你会？', '直接提醒', '默默忍了', '和朋友吐槽', '找阿姨协调'],
-    [1, '快递到了，但很晚了不想去取，你会？', '马上去拿', '拖到明天', '叫跑腿', '问室友能否顺路'],
-    [1, '明天早八，今晚朋友喊你开一局，你会？', '直接拒绝', '就打一局', '先设三个闹钟', '看是谁喊的'],
-    [1, '临时通知明天的课取消了，你会？', '补个长觉', '约朋友出门', '把作业写完', '先开心发群'],
-    [2, '朋友临时放你鸽子，你会？', '直接说不开心', '记在心里', '笑笑说没事', '自己照常去玩'],
-    [2, '群里有人发了个冷场的梗，你会？', '发个表情救场', '装没看见', '私聊问他咋了', '接着发更冷的梗'],
-    [2, '和不太熟的人一起坐电梯，只剩两个人，你会？', '主动搭话', '低头看手机', '礼貌微笑', '盯着楼层数字'],
-    [2, '有人当面夸你，你会？', '大方接受', '连忙否认', '反夸回去', '一时不知道说啥'],
-    [3, '期末周，喜欢的游戏更新了大版本，你会？', '先玩再说', '忍住不玩', '学一会玩一会', '考完再玩'],
-    [3, '和朋友吃饭结账，你通常会？', '主动请客', '提议 AA', '看关系和金额', '这次我请下次你请'],
-    [3, '截止时间前一小时，文档还差一半，你会？', '拼命赶完', '问能否延期', '先做最重要的', '交现有版本再解释'],
-    [3, '发现朋友悄悄努力，成绩超过了你，你会？', '真心祝福', '有点酸但祝贺', '拉他带自己学', '假装没注意'],
-    [0, '复习搭子突然说自己不考这门了，你会？', '继续按计划学', '立刻找新搭子', '问清楚再决定', '先震惊十分钟'],
-    [1, '外卖送错了你没吃过的菜，你会？', '联系商家处理', '先尝尝再说', '换回自己点的', '看差价再决定'],
-    [2, '朋友突然发来一句“在吗”，你会？', '马上回在', '先问什么事', '忙完再回', '发个表情试探'],
-    [3, '周末只有半天空闲，你更想？', '窝着补觉', '和朋友吃饭', '出门随便逛逛', '把惦记的事做完'],
-    [0, '复习到一半，发现大家用的资料版本不同，你会？', '先核对考试范围', '全部都看', '跟着大多数人', '坚持手头这一版'],
-    [1, '下雨了，伞只够遮一个半人，你会？', '让朋友多遮点', '一起挤着走', '找地方等雨停', '叫车回去'],
-    [2, '朋友拍了张你很搞笑的照片，想发群里，你会？', '发吧开心就好', '先让自己看看', '坚决拦住', '先给他也拍一张'],
-    [3, '喜欢的东西打折，但这个月预算快没了，你会？', '先买再说', '忍住等下次', '算算还能省多少', '问朋友值不值得']
-  ];
+ function questionView(mode){const index=state.index||0,question=q?.questions[index],creating=mode==='create',preview=mode==='preview',item=creating?draft.questions[index]:question,selected=creating?item.answer:preview?-1:answerDraft.answers[index];const answers=creating?draft.questions.map(x=>x.answer):preview?Array(10).fill(-1):answerDraft.answers;return `${header(creating?'我会怎么选':preview?'朋友看到的卷子':`猜 ${q.ownerName} 会怎么选`,creating?'identity':preview?'ready':'answer-identity',`${String(index+1).padStart(2,'0')} <small>/ 10</small>`)}${progress(index,answers,mode)}<section class="question-paper" aria-labelledby="question-title"><div class="question-top"><span class="category">${item.category}</span><span class="role">${creating?'我的真实选择':preview?'预览中':'猜 TA 的选择'}</span></div><h1 class="question-prompt" id="question-title">${esc(item.prompt)}</h1><div class="choices">${item.options.map((o,j)=>`<button class="choice ${selected===j?'selected':''}" data-choice="${j}" aria-pressed="${selected===j}" ${preview?'disabled':''}><span class="choice-letter">${L[j]}</span><span class="choice-label">${esc(o)}</span><span class="check" aria-hidden="true">${icon('check')}</span></button>`).join('')}</div></section>${creating?`<div class="question-tools"><button class="tool-btn" data-action="bank">${icon('refresh')}换一题</button><button class="tool-btn" data-action="edit">${icon('edit')}自己改</button></div>`:'<p class="status-line">'+(preview?'':`已选 ${answers.filter(x=>x>=0).length} / 10 题`)+'</p>'}<div class="action-bar">${index>0?`<button class="secondary" data-action="previous" aria-label="上一题">${icon('left')}</button>`:''}${primary(index===9?(creating?'封卷，给朋友猜':preview?'返回我的卷子':'交卷，看你懂几分'):'下一题',preview?(index===9?'ready':'next'):'next',!preview&&selected<0)}</div>`;}
+ function readyView(){return `<div class="ready-view view"><div class="ready-envelope" aria-hidden="true"><span class="envelope-back"></span><span class="envelope-paper">${avatar(q.ownerAvatar)}<b>${esc(q.ownerName)} 的卷子</b><small>共 十 道 题</small></span><span class="envelope-front"></span><span class="seal">${icon('check')}</span></div><h1>卷子封好，等人来猜。</h1><p class="owner-note">${esc(q.signature||'祝你期末不挂科，也祝你猜得懂我。')}</p>${primary('发给朋友，猜猜我','share')}<button class="secondary" data-action="preview">${icon('eye')}预览朋友的卷子</button><button class="mini-link" data-action="ladder">查看天梯${icon('upRight')}</button></div>`;}
+ function ladderView(){const rows=attempts(),last=latest();return `${header('朋友默契测试','home')}<div class="ticket-head">${avatar(q.ownerAvatar)}<span><strong>${esc(q.ownerName)} 的卷子</strong><small>${esc(q.signature||'猜猜 TA 在想什么')}</small></span><span class="badge">10 题</span></div><h1 class="ladder-title">不挂科天梯${icon('upRight')}</h1><p class="ladder-sub">${last?`你猜中 ${last.score} 题 · ${tiers[tier(last.score)]}`:'这一层，等一个懂我的人。'}</p><div class="ladder">${tiers.map((name,i)=>{const members=rows.filter(x=>tier(x.score)===i),member=members.find(x=>x.id===last?.id)||members[0];return `<div class="tier" style="--i:${i}"><span class="tier-label">${name}<small>${['9—10','7—8','5—6','3—4','0—2'][i]} 题</small></span>${member?`<span class="tier-place">${avatar(member.avatar)}<strong>${esc(member.nickname)}</strong><small>${member.score}题</small>${member.id===last?.id?'<b class="me-mark">你</b>':''}</span>${members.length>1?`<button class="tool-btn" data-tier="${i}" aria-label="查看${name}全部记录">+${members.length-1}</button>`:''}`:'<span class="tier-empty">待入座</span>'}</div>`;}).join('')}</div><div class="post-actions">${last?`${primary('我也出一份，换你猜我','new-quiz')}<div class="two-buttons"><button class="secondary" data-action="result">我的答卷</button><button class="secondary" data-action="share">${icon('share')}分享卷子</button></div><button class="tool-btn" data-action="retry">再猜一次</button>`:primary('去答题，看看我在哪一层','start-answer')}</div>`;}
+ function resultView(){const score=attempt.score,rank=attempts().findIndex(a=>a.id===attempt.id)+1,title=score===10?'天选懂王':score>=8?'铁杆好友':score>=6?'半懂不懂':score>=4?'表面朋友':'熟悉的陌生人';const line=score===10?'这脑回路，怕不是连了同一个 Wi-Fi。':score>=8?'有些话没说，你也猜得到。':score>=6?'懂一点，还可以再多懂一点。':score>=4?'默契有点塑料，再聊五块钱的。':'猜的是谁？快找 TA 重新认识一下。';return `${header('试卷已批改','ladder')}<div class="result-view view"><section class="result-ticket"><p class="eyebrow">${esc(q.ownerName)} 的默契成绩单</p><div class="score-number">${score*10}<small>分</small><span class="result-stamp">${tiers[tier(score)]}</span></div><h1>${title}</h1><p class="result-quote">${line}</p><nav class="result-dots" aria-label="逐题查看批改">${attempt.answers.map((a,i)=>`<button class="${a===q.questions[i].answer?'correct':''}" data-review="${i}" aria-label="查看第 ${i+1} 题">${icon(a===q.questions[i].answer?'check':'close')}</button>`).join('')}</nav><div class="result-bottom"><span>猜中 <strong>${score} / 10</strong></span><button class="tool-btn" data-review="0">查看批改${icon('arrow')}</button></div></section>${primary('回天梯，看看我的位置','ladder')}<p class="status-line">本机第 ${rank} 名 · 期末不挂科的祝福已送达</p></div>`;}
+ function reviewView(){const i=state.index||0,item=q.questions[i],chosen=attempt.answers[i],correct=chosen===item.answer;return `${header('红笔批改','result',`${String(i+1).padStart(2,'0')} <small>/ 10</small>`)}${progress(i,attempt.answers,'review')}<section class="question-paper"><div class="question-top"><span class="category">${item.category}</span><span class="review-correct" ${correct?'':'style="background:#fae6dd;color:#c0775d"'}>${icon(correct?'check':'close')}${correct?'你懂 TA':'没猜中'}</span></div><h1 class="question-prompt">${esc(item.prompt)}</h1><div class="choices">${item.options.map((o,j)=>`<div class="choice ${j===item.answer?'review-right':j===chosen?'review-wrong':''}"><span class="choice-letter">${L[j]}</span><span class="choice-label">${esc(o)}</span>${j===item.answer?'<span class="choice-tag">TA 会选</span>':j===chosen?'<span class="choice-tag">你猜的</span>':''}</div>`).join('')}</div></section><p class="review-caption">${correct?'这次，脑回路对上了。':`你猜 ${L[chosen]}，TA 的选择是 ${L[item.answer]}。`}</p><div class="action-bar">${i>0?`<button class="secondary" data-action="previous" aria-label="上一题">${icon('left')}</button>`:''}${primary(i===9?'回到成绩单':'下一题',i===9?'result':'next')}</div>`;}
+ function libraryView(){const all=Object.values(store.quizzes).filter(x=>validQuiz(x?.quiz)).sort((a,b)=>b.createdAt-a.createdAt),list=all.filter(x=>libTab==='mine'?x.mine:Array.isArray(store.attempts[x.quiz.id])&&store.attempts[x.quiz.id].length),pages=Math.max(1,Math.ceil(list.length/4));libPage=Math.min(libPage,pages-1);return `${header('我的卷子','home')}<h1 class="big-heading">默契<span>存档室。</span></h1><nav class="tabs"><button data-tab="mine" class="${libTab==='mine'?'active':''}">我出的题</button><button data-tab="played" class="${libTab==='played'?'active':''}">我答过的</button></nav><div class="library-list">${list.length?list.slice(libPage*4,libPage*4+4).map(x=>`<button class="library-item" data-open="${esc(x.quiz.id)}">${avatar(x.quiz.ownerAvatar)}<span class="library-copy"><strong>${esc(x.quiz.ownerName)} 的情景卷</strong><small>${libTab==='mine'?'已封卷 · 10 题':'已有答题记录'}</small></span>${icon('upRight')}</button>`).join(''):`<div class="empty">${icon('document')}<span>还空着，来出第一份吧。</span></div>`}</div>${pages>1?`<div class="pager"><button data-lib-page="${libPage-1}" ${libPage===0?'disabled':''}>${icon('left')}</button>${libPage+1} / ${pages}<button data-lib-page="${libPage+1}" ${libPage===pages-1?'disabled':''}>${icon('right')}</button></div>`:''}<div class="action-bar">${primary('出一份我的卷子','new-quiz')}</div>`;}
+ function homeView(){return `<p class="eyebrow"><span></span>期末限定 · 默契测试</p><div class="title-row"><h1 class="home-title">懂我？<br>来<em>交卷。</em></h1><div class="home-mascots" aria-hidden="true">${avatar('animal:0')}${avatar('animal:1')}</div></div><div class="home-art" aria-label="默契示例，月亮便利店里你会选哪一件商品"><span class="paper-stack"></span><section class="demo-paper"><div class="demo-top"><span>朋友默契 · 选择题</span><span>01 / 10</span></div><h2>月亮今晚开便利店，<br>你想买什么？</h2><div class="demo-options"><span class="demo-option"><b>A</b>一罐好梦</span><span class="demo-option"><b>B</b>一份勇气</span><span class="demo-option"><b>C</b>一小时幸运</span><span class="demo-option selected"><b>D</b>一张传送票${icon('check')}</span></div><div class="demo-caption"><span>我的选择，已圈好。</span><span class="red-marker">换你来猜</span></div></section></div><div class="tiny-flow"><b>你出题</b>${icon('right')}<b>朋友猜</b>${icon('right')}<b>看默契</b></div><div class="home-actions">${primary(draft.ownerName&&draft.questions.some(x=>x.answer>=0)?'继续我的卷子':'出一份我的卷子','begin')}<button class="secondary" data-action="import">朋友发来的卷子${icon('upRight')}</button></div>`;}
+ function render(){const page=state.page;let html='';if(page==='home')html=homeView();else if(page==='identity')html=identity();else if(page==='answer-identity')html=identity(true);else if(['create','answer','preview'].includes(page))html=questionView(page);else if(page==='ready')html=readyView();else if(page==='ladder')html=ladderView();else if(page==='result')html=resultView();else if(page==='review')html=reviewView();else if(page==='library')html=libraryView();screen.innerHTML=`<div class="view" data-page="${page}">${html}</div>`;}
+ function sheet(title,body){focusBefore=document.activeElement;overlay.innerHTML=`<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1"><header class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2><button class="icon-btn" data-action="close-sheet" aria-label="关闭">${icon('close')}</button></header><div class="sheet-body">${body}</div></section>`;overlay.hidden=false;$('#app').inert=true;$('.sheet',overlay).focus();}
+ function closeSheet(){if(overlay.hidden)return;overlay.hidden=true;overlay.innerHTML='';$('#app').inert=false;if(focusBefore?.isConnected)focusBefore.focus({preventScroll:true});}
+ let bankFilter=-1,bankPage=0;
+ function openBank(){const matching=BANK.map((row,index)=>({row,index})).filter(x=>bankFilter===-1||x.row[0]===bankFilter),pages=Math.ceil(matching.length/3);bankPage=Math.max(0,Math.min(bankPage,pages-1));sheet('换个情景，还是猜你',`<nav class="sheet-tabs">${['全部',...CATS].map((c,i)=>`<button data-filter="${i-1}" class="${bankFilter===i-1?'active':''}">${c}</button>`).join('')}</nav>${matching.slice(bankPage*3,bankPage*3+3).map(({row,index})=>{const used=draft.questions.some((x,i)=>i!==state.index&&x.prompt===row[1]);return `<button class="bank-item" data-bank="${index}" ${used?'disabled':''}><span>${esc(row[1])}</span>${icon(used?'check':'plus')}</button>`;}).join('')}<div class="pager"><button data-bank-page="${bankPage-1}" ${bankPage===0?'disabled':''}>${icon('left')}</button>${bankPage+1} / ${pages}<button data-bank-page="${bankPage+1}" ${bankPage===pages-1?'disabled':''}>${icon('right')}</button></div>`);}
+ function edit(){const item=draft.questions[state.index];sheet('这道题，你自己来',`<form class="editor" id="edit-form"><label>情景<textarea class="input" id="edit-prompt" maxlength="120" required>${esc(item.prompt)}</textarea></label>${item.options.map((o,i)=>`<label class="editor-row"><b>${L[i]}</b><input class="input" name="option${i}" value="${esc(o)}" maxlength="50" required></label>`).join('')}<button class="primary" type="submit">就用这道题${icon('check')}</button></form>`);}
+ function avatarSheet(){photoTarget=state.page==='answer-identity'?'answer':'creator';const current=photoTarget==='answer'?answerDraft.avatar:draft.ownerAvatar;sheet('今天是哪只小可爱？',`<div class="avatar-grid">${animalNames.map((name,i)=>`<button class="avatar-option ${current===`animal:${i}`||(!current&&i===0)?'selected':''}" data-animal="${i}" aria-label="选择${name}">${avatar(`animal:${i}`)}<span>${name}</span></button>`).join('')}</div><button class="avatar-upload-button" type="button" data-action="upload-photo">${icon('photo')}用自己的照片<span>可选</span></button><p class="upload-hint">若当前预览器不支持选照片，六只小动物都能直接用。</p>`);}
+ function chooseAvatar(value){if(photoTarget==='answer'){answerDraft.avatar=value;saveAnswer();}else{draft.ownerAvatar=value;saveDraft();}closeSheet();render();$('.avatar-picker')?.classList.add('avatar-changed');toast('换好啦');}
+ function shareSheet(){const url=shareUrl();sheet('把卷子递给朋友',`<p class="sheet-note">${esc(q.ownerName)} 的十道情景题</p><textarea class="link-field" id="share-link" readonly aria-label="卷子链接">${esc(url)}</textarea><div style="margin-top:15px">${primary('复制链接，发给朋友','copy')}</div>`);}
+ function prepareAnswer(){const old=store.answerDrafts[q.id];answerDraft={nickname:typeof old?.nickname==='string'?old.nickname.slice(0,24):String(store.profile?.nickname||'').slice(0,24),avatar:validAvatar(old?.avatar)?old.avatar:validAvatar(store.profile?.avatar)?store.profile.avatar:'',answers:Array.isArray(old?.answers)&&old.answers.length===10?old.answers.map(a=>Number.isInteger(a)&&a>=0&&a<4?a:-1):Array(10).fill(-1),step:Number.isInteger(old?.step)?Math.max(0,Math.min(9,old.step)):0};}
+ function saveAnswer(){store.answerDrafts[q.id]=structuredClone(answerDraft);save();}
+ function finishQuiz(){const missing=draft.questions.findIndex(x=>!validQ(x));if(missing>=0){toast(`第 ${missing+1} 题还没选好`);go('create',{index:missing});return;}q=currentQuiz();attempt=null;remember(q,true);routeQuiz(q);go('ready');}
+ function finishAnswer(){const missing=answerDraft.answers.findIndex(a=>a<0);if(missing>=0){toast('这题还没选');go('answer',{index:missing});return;}const score=q.questions.reduce((sum,item,i)=>sum+Number(item.answer===answerDraft.answers[i]),0);attempt={id:id(),nickname:answerDraft.nickname.trim(),avatar:answerDraft.avatar,answers:[...answerDraft.answers],score,createdAt:Date.now()};store.attempts[q.id]=[...attempts(),attempt].sort((a,b)=>a.createdAt-b.createdAt).slice(-200);store.profile={nickname:attempt.nickname,avatar:attempt.avatar};delete store.answerDrafts[q.id];remember(q);go('result');}
+ async function upload(file){if(!file)return;if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024){toast('选一张 5 MB 以内的图片');return;}const url=URL.createObjectURL(file);try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const ctx=canvas.getContext('2d'),size=Math.min(image.naturalWidth,image.naturalHeight);if(!size)throw Error();ctx.fillStyle='#fffefa';ctx.fillRect(0,0,64,64);ctx.drawImage(image,(image.naturalWidth-size)/2,(image.naturalHeight-size)/2,size,size,0,0,64,64);const value=canvas.toDataURL('image/jpeg',.62);if(!validPhoto(value))throw Error();chooseAvatar(value);}catch{toast('这张图没读出来，换一张吧');}finally{URL.revokeObjectURL(url);}}
+ async function action(name){switch(name){case 'home':clearRoute();go('home');break;case 'begin':go('identity');break;case 'identity':go('identity');break;case 'new-quiz':clearRoute();draft={ownerName:'',ownerAvatar:'',signature:'',questions:defaultQuestionSlots.map(bankQ),step:0};saveDraft();go('identity');break;case 'identity-next':{const answering=state.page==='answer-identity',value=$('#person-name').value.trim();if(!value){$('#person-name').focus();toast('签个名再开始');return;}if(answering){answerDraft.nickname=value;saveAnswer();go('answer',{index:answerDraft.step});}else{draft.ownerName=value;saveDraft();go('create',{index:Math.max(0,Math.min(9,draft.step||0))});}break;}case 'photo':avatarSheet();break;case 'upload-photo':$('#photo-input').click();break;case 'next':{const mode=state.page,i=state.index||0;if(mode==='create'){if(draft.questions[i].answer<0)return;if(i===9)finishQuiz();else{draft.step=i+1;saveDraft();go(mode,{index:i+1});}}else if(mode==='answer'){if(answerDraft.answers[i]<0)return;if(i===9)finishAnswer();else{answerDraft.step=i+1;saveAnswer();go(mode,{index:i+1});}}else go(mode,{index:i+1});break;}case 'previous':go(state.page,{index:Math.max(0,state.index-1)});break;case 'bank':bankPage=0;openBank();break;case 'edit':edit();break;case 'share':shareSheet();break;case 'copy':try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(shareUrl());toast('已复制，交给朋友猜吧');}catch{const input=$('#share-link');input.focus();input.select();toast('长按已选中的链接，复制');}break;case 'preview':go('preview',{index:0});break;case 'ready':go('ready');break;case 'ladder':go('ladder');break;case 'start-answer':prepareAnswer();go('answer-identity');break;case 'answer-identity':go('answer-identity');break;case 'result':attempt=attempt||latest();go('result');break;case 'retry':delete store.answerDrafts[q.id];prepareAnswer();go('answer-identity');break;case 'library':libPage=0;go('library');break;case 'import':sheet('接过朋友的卷子',`<form id="import-form"><textarea class="link-field" id="friend-url" placeholder="把朋友的链接粘到这里" required aria-label="朋友的卷子链接"></textarea><div style="margin-top:15px"><button class="primary" type="submit">打开卷子</button></div></form>`);break;case 'info':sheet('小字留在这里',`<div class="privacy-grid"><div class="privacy-tile"><b>留在本机</b>草稿、答卷和天梯<br>不跨设备同步</div><div class="privacy-tile"><b>免登录</b>无需账号<br>没有外部追踪脚本</div><div class="privacy-tile"><b>朋友间玩</b>链接包含答案数据<br>请勿填写敏感信息</div><div class="privacy-tile"><b>只送祝福</b>分数只代表猜中几题<br>不预测考试成绩</div></div><p class="sheet-note">清除浏览器网站数据会删除本机记录。统一榜单、可信计分和内容审核需要后端服务。</p>`);break;case 'close-sheet':closeSheet();break;}}
+ document.addEventListener('click',event=>{const target=event.target.closest('button');if(!target||target.disabled)return;if(target.dataset.action){action(target.dataset.action);return;}if(target.hasAttribute('data-animal')){chooseAvatar(`animal:${Number(target.dataset.animal)}`);return;}if(target.hasAttribute('data-choice')){const i=state.index||0,value=Number(target.dataset.choice);if(state.page==='create'){draft.questions[i].answer=value;saveDraft();}else if(state.page==='answer'){answerDraft.answers[i]=value;saveAnswer();}$$('[data-choice]').forEach(button=>{const selected=Number(button.dataset.choice)===value;button.classList.toggle('selected',selected);button.setAttribute('aria-pressed',String(selected));});const next=$('[data-action=next]');if(next)next.disabled=false;const status=$('.status-line');if(status&&state.page==='answer')status.textContent=`已选 ${answerDraft.answers.filter(x=>x>=0).length} / 10 题`;if(status&&state.page==='create')status.textContent=`已选 ${draft.questions.filter(item=>item.answer>=0).length} / 10 题`;const step=$$('.progress button')[i];if(step)step.classList.add('done');target.classList.remove('pop');requestAnimationFrame(()=>target.classList.add('pop'));return;}if(target.hasAttribute('data-jump')){const index=Number(target.dataset.jump);if(target.dataset.mode==='create'){draft.step=index;saveDraft();}if(target.dataset.mode==='answer'){answerDraft.step=index;saveAnswer();}go(target.dataset.mode,{index});return;}if(target.hasAttribute('data-bank')){draft.questions[state.index]=bankQ(Number(target.dataset.bank));saveDraft();closeSheet();render();return;}if(target.hasAttribute('data-filter')){bankFilter=Number(target.dataset.filter);bankPage=0;openBank();return;}if(target.hasAttribute('data-bank-page')){bankPage=Number(target.dataset.bankPage);openBank();return;}if(target.hasAttribute('data-review')){go('review',{index:Number(target.dataset.review)});return;}if(target.hasAttribute('data-tab')){libTab=target.dataset.tab;libPage=0;render();return;}if(target.hasAttribute('data-lib-page')){libPage=Number(target.dataset.libPage);render();return;}if(target.hasAttribute('data-open')){const item=store.quizzes[target.dataset.open];q=item.quiz;attempt=latest();routeQuiz(q);go(item.mine&&!attempt?'ready':'ladder');return;}if(target.hasAttribute('data-tier')){const list=attempts().filter(a=>tier(a.score)===Number(target.dataset.tier));sheet(tiers[Number(target.dataset.tier)],list.map(a=>`<div class="library-item">${avatar(a.avatar)}<span class="library-copy"><strong>${esc(a.nickname)}</strong><small>猜中 ${a.score} 题</small></span></div>`).join(''));}});
+ document.addEventListener('input',event=>{if(event.target.id==='person-name'){if(state.page==='answer-identity'){answerDraft.nickname=event.target.value;saveAnswer();}else{draft.ownerName=event.target.value;saveDraft();}}if(event.target.id==='person-signature'){draft.signature=event.target.value;saveDraft();}});
+ document.addEventListener('submit',event=>{event.preventDefault();if(event.target.id==='identity-form'){action('identity-next');return;}if(event.target.id==='edit-form'){const prompt=$('#edit-prompt').value.trim(),options=Array.from({length:4},(_,i)=>event.target.elements[`option${i}`].value.trim());if(!prompt||options.some(o=>!o)){toast('题目和四个选项都写上');return;}draft.questions[state.index]={...draft.questions[state.index],prompt,options,answer:-1};saveDraft();closeSheet();render();return;}if(event.target.id==='import-form'){try{const value=$('#friend-url').value.trim(),hash=value.startsWith('#')?value:new URL(value).hash;if(!hash.startsWith('#quiz='))throw Error();q=unpack(hash.slice(6));remember(q);attempt=latest();routeQuiz(q);go('ladder');}catch{toast('没找到卷子，检查链接是否完整');}}});
+ overlay.addEventListener('click',event=>{if(event.target===overlay)closeSheet();});
+ document.addEventListener('keydown',event=>{if(overlay.hidden)return;if(event.key==='Escape'){closeSheet();return;}if(event.key==='Tab'){const items=$$('button:not(:disabled),input,textarea,select',overlay).filter(x=>x.getClientRects().length),first=items[0],last=items.at(-1);if(event.shiftKey&&(document.activeElement===first||!items.includes(document.activeElement))){event.preventDefault();last?.focus();}else if(!event.shiftKey&&(document.activeElement===last||!items.includes(document.activeElement))){event.preventDefault();first?.focus();}}});
+ const photoInput=document.createElement('input');photoInput.type='file';photoInput.id='photo-input';photoInput.accept='image/png,image/jpeg,image/webp';document.body.append(photoInput);photoInput.addEventListener('change',event=>{upload(event.target.files[0]);event.target.value='';});photoInput.addEventListener('cancel',()=>toast('没选照片也没关系，小动物还在这里'));
+ function confetti(){const layer=document.createElement('div');layer.className='confetti';layer.setAttribute('aria-hidden','true');layer.innerHTML=Array.from({length:18},(_,i)=>`<i style="--x:${i*5.7}%;--r:${i%2?1:-1};--delay:${i%5*.06}s;--color:${['#efadbd','#b3cfe9','#f4d98d','#c3d7a7'][i%4]}"></i>`).join('');$('#app').append(layer);setTimeout(()=>layer.remove(),1600);}
+ let viewportBaseline=Math.max(innerHeight,window.visualViewport?.height||0);
+ let keyboardVisible=false;
+ function updateViewport(){const vv=window.visualViewport,height=Math.round(vv?.height||innerHeight),editing=document.activeElement?.matches('input:not([type=file]),textarea');if(!keyboardVisible&&!editing&&Math.abs(height-innerHeight)<80)viewportBaseline=Math.max(300,height,innerHeight);if(height<viewportBaseline-120)keyboardVisible=true;else if(keyboardVisible&&height>=viewportBaseline-75)keyboardVisible=false;const offset=Math.max(0,Math.round(vv?.offsetTop||0));document.documentElement.style.setProperty('--viewport-height',`${height}px`);document.documentElement.style.setProperty('--viewport-offset-top',`${offset}px`);document.documentElement.classList.toggle('keyboard-open',keyboardVisible);if(keyboardVisible)requestAnimationFrame(()=>document.activeElement?.scrollIntoView?.({block:'nearest',behavior:'auto'}));}
 
-  const KEY = 'donggechuizi.static.v2';
-  const $ = (selector, root = document) => root.querySelector(selector);
-  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
-  const newId = () => globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-  const catSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" fill="none"><path d="M16 32 18 12 34 23h12l16-11 2 20c7 6 9 13 7 22-3 13-16 20-31 20S12 67 9 54c-2-9 0-16 7-22Z" fill="#e7c495" stroke="#65583f" stroke-width="3" stroke-linejoin="round"/><path d="m22 24 6 4-7 3m38-7-6 4 7 3" fill="#e9a999"/><path d="M26 44v4m28-4v4" stroke="#514936" stroke-width="4" stroke-linecap="round"/><path d="m36 51 4 3 4-3m-4 3c0 7-8 7-9 2m9-2c0 7 8 7 9 2" stroke="#514936" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="m7 48 12 3M7 57l12-1m54-8-12 3m12 6-12-1" stroke="#65583f" stroke-width="2" stroke-linecap="round"/></svg>';
-  const defaultAvatar = `data:image/svg+xml,${encodeURIComponent(catSvg)}`;
-  const validPhoto = value => typeof value === 'string' && value.length <= 9000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value);
-  const photo = value => validPhoto(value) ? value : '';
-  const avatarHtml = (value, className = 'cat-avatar') => `<img class="${className}" src="${escape(photo(value) || defaultAvatar)}" alt="头像" width="44" height="44">`;
-  let store;
-  try {
-    store = JSON.parse(localStorage.getItem(KEY) || '{}');
-    if (!store || typeof store !== 'object' || Array.isArray(store)) store = {};
-  } catch { store = {}; }
-  for (const name of ['quizzes', 'attempts', 'answerDrafts']) {
-    if (!store[name] || typeof store[name] !== 'object' || Array.isArray(store[name])) store[name] = {};
-  }
-  let storageAvailable = true;
-  let draftTimer;
-  let toastTimer;
-  let activeQuiz = null;
-  let previousFocus;
-  let temporaryPhoto = '';
-  let creatorPhoto = photo(store.draft?.ownerAvatar);
-  const root = $('#dialog-root');
-  const initial = [0, 4, 8, 12, 1, 5, 9, 13, 3, 15];
-  const bankQuestion = index => ({category:CATEGORIES[BANK[index][0]], prompt:BANK[index][1], options:BANK[index].slice(2), answer:-1});
-  let questions = initial.map(bankQuestion);
-  if (Array.isArray(store.draft?.questions) && store.draft.questions.length <= 10 && store.draft.questions.every(q => validQuestion(q, false))) {
-    questions = structuredClone(store.draft.questions);
-  }
-
-  function notify(text, error = false) {
-    clearTimeout(toastTimer);
-    const element = $('#toast');
-    element.textContent = text;
-    element.style.background = error ? '#783f37' : '#26392b';
-    element.classList.remove('hidden');
-    toastTimer = setTimeout(() => element.classList.add('hidden'), 4500);
-  }
-
-  function persist() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(store));
-      storageAvailable = true;
-      return true;
-    } catch {
-      storageAvailable = false;
-      notify('浏览器未能保存记录。当前仍可答题，请先复制需要的卷子链接。', true);
-      return false;
-    }
-  }
-
-  function validQuestion(q, requireAnswer = true) {
-    return q && CATEGORIES.includes(q.category) && typeof q.prompt === 'string' && q.prompt.length <= 120 && (!requireAnswer || q.prompt.trim()) && Array.isArray(q.options) && q.options.length === 4 && q.options.every(o => typeof o === 'string' && o.length <= 50 && (!requireAnswer || o.trim())) && Number.isInteger(q.answer) && q.answer >= (requireAnswer ? 0 : -1) && q.answer <= 3;
-  }
-
-  function validQuiz(q) {
-    return q && typeof q.id === 'string' && /^[\w-]{5,80}$/.test(q.id) && typeof q.ownerName === 'string' && q.ownerName.trim().length > 0 && q.ownerName.length <= 24 && typeof q.signature === 'string' && q.signature.length <= 64 && Array.isArray(q.questions) && q.questions.length === 10 && q.questions.every(question => validQuestion(question));
-  }
-
-  function saveDraft() {
-    clearTimeout(draftTimer);
-    store.draft = {ownerName:$('#owner-name').value, ownerAvatar:creatorPhoto, signature:$('#signature').value, questions:structuredClone(questions)};
-    persist();
-    $('#draft-status').textContent = storageAvailable ? '草稿已保存在本机' : '草稿未能保存';
-  }
-  function scheduleDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 200); }
-  function currentQuiz(id = newId()) {
-    return {id, ownerName:$('#owner-name').value.trim(), ownerAvatar:creatorPhoto, signature:$('#signature').value.trim(), questions:questions.map(q => ({...q, prompt:q.prompt.trim(), options:q.options.map(o => o.trim())}))};
-  }
-  function creatorError(q) {
-    if (!q.ownerName) return '先写一个朋友认得出的昵称。';
-    if (q.questions.length !== 10) return '请选满十道情景题。';
-    const empty = q.questions.findIndex(question => !question.prompt || question.options.some(option => !option));
-    if (empty >= 0) return `第 ${empty + 1} 题的情景或选项还没写完。`;
-    const missing = q.questions.findIndex(question => question.answer === -1);
-    if (missing >= 0) return `第 ${missing + 1} 题还没选“我会怎么做”。`;
-    return validQuiz(q) ? '' : '请检查题目内容和长度。';
-  }
-
-  function pack(q) {
-    const compactQuestions = q.questions.map(question => {
-      const index = BANK.findIndex(row => CATEGORIES[row[0]] === question.category && row[1] === question.prompt && row.slice(2).every((option, i) => option === question.options[i]));
-      return index >= 0 ? [index, question.answer] : [CATEGORIES.indexOf(question.category), question.prompt, ...question.options, question.answer];
-    });
-    const bytes = new TextEncoder().encode(JSON.stringify([2, q.id, q.ownerName, q.ownerAvatar, q.signature, compactQuestions]));
-    let binary = '';
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  }
-  function unpack(encoded) {
-    if (encoded.length > 96000 || !/^[A-Za-z0-9_-]+$/.test(encoded)) throw new Error('卷子链接无效或过长。');
-    const binary = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'));
-    const data = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(Uint8Array.from(binary, c => c.charCodeAt(0))));
-    if (!Array.isArray(data) || data.length !== 6 || data[0] !== 2 || !Array.isArray(data[5])) throw new Error('卷子格式无法识别。');
-    const decoded = data[5].map(row => {
-      if (!Array.isArray(row)) throw new Error('题目格式错误。');
-      if (row.length === 2 && Number.isInteger(row[0]) && BANK[row[0]]) return {...bankQuestion(row[0]), answer:row[1]};
-      if (row.length === 7 && CATEGORIES[row[0]]) return {category:CATEGORIES[row[0]], prompt:row[1], options:row.slice(2, 6), answer:row[6]};
-      throw new Error('题目不完整。');
-    });
-    const q = {id:data[1], ownerName:data[2], ownerAvatar:photo(data[3]), signature:data[4], questions:decoded};
-    if (!validQuiz(q)) throw new Error('卷子内容不完整。');
-    return q;
-  }
-  function shareUrl(q) {
-    const base = new URL(location.href);
-    base.hash = `quiz=${pack(q)}`;
-    base.search = '';
-    return base.href;
-  }
-  function goHash(hash) {
-    history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
-  }
-  function shareField(q) {
-    const url = shareUrl(q);
-    return `<div class="share-box"><label class="share-label" for="share-link">这份卷子的答题链接</label><textarea class="input share-url" id="share-link" rows="2" readonly>${escape(url)}</textarea><button class="secondary-button" id="copy-share" type="button">复制链接</button></div><p class="fine-print">链接包含完整卷子和答案数据，可被查看或修改。仅供朋友间趣味互动，请勿填写敏感信息。</p>`;
-  }
-  function wireShare(q) {
-    $('#copy-share', root)?.addEventListener('click', async () => {
-      const field = $('#share-link', root);
-      try {
-        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-        await navigator.clipboard.writeText(shareUrl(q));
-        notify('卷子链接已复制，发给朋友猜猜看。');
-      } catch {
-        field.focus(); field.select();
-        notify('链接已选中，长按输入框即可复制。');
-      }
-    });
-  }
-
-  function renderQuestions() {
-    const filter = $('#category-filter').value;
-    const visible = questions.map((q, index) => ({q, index})).filter(({q}) => filter === '全部情景' || q.category === filter);
-    $('#question-counter').textContent = `${questions.length} / 10`;
-    $('#question-list').innerHTML = visible.length ? visible.map(({q, index}) => `<article class="question-card" data-question="${index}">
-      <div class="question-card-top"><span class="question-number">第 ${String(index + 1).padStart(2, '0')} 题</span><span class="question-badge">${escape(q.category)}</span><button class="question-remove" type="button" data-replace="${index}">换题</button><button class="question-remove" type="button" data-remove="${index}" aria-label="移除第 ${index + 1} 题">移除</button></div>
-      <textarea class="textarea question-prompt" data-prompt="${index}" maxlength="120" placeholder="写一个朋友能猜的情景" aria-label="第 ${index + 1} 题情景">${escape(q.prompt)}</textarea>
-      <div class="option-grid">${q.options.map((option, j) => `<label class="option-edit"><span>${LETTERS[j]}</span><input class="input option-input" data-option="${index}" data-option-index="${j}" maxlength="50" aria-label="第 ${index + 1} 题选项 ${LETTERS[j]}" value="${escape(option)}" placeholder="写下这个选择"></label>`).join('')}</div>
-      <div class="answer-row"><span class="answer-label">我会选${q.answer < 0 ? '（待选）' : ''}</span>${LETTERS.map((letter, j) => `<button class="answer-pick ${q.answer === j ? 'selected' : ''}" type="button" data-answer="${index}" data-answer-index="${j}" aria-pressed="${q.answer === j}" aria-label="第 ${index + 1} 题我的答案 ${letter}">${letter}</button>`).join('')}</div></article>`).join('') : '<p class="empty-state">这类情景还没选，点“从题库挑题”就能添加。</p>';
-    $('#add-question').disabled = questions.length >= 10;
-    $('#open-bank').disabled = questions.length >= 10;
-    $('#draft-status').textContent = `${questions.filter(q => q.answer >= 0).length} 道已选答案 · 草稿自动保存`;
-  }
-
-  $('#question-list').addEventListener('input', event => {
-    const target = event.target;
-    if (target.matches('[data-prompt]')) questions[Number(target.dataset.prompt)].prompt = target.value;
-    if (target.matches('[data-option]')) questions[Number(target.dataset.option)].options[Number(target.dataset.optionIndex)] = target.value;
-    scheduleDraft();
-  });
-  $('#question-list').addEventListener('click', event => {
-    const answer = event.target.closest('[data-answer]');
-    if (answer) {
-      const index = Number(answer.dataset.answer);
-      questions[index].answer = Number(answer.dataset.answerIndex);
-      const row = answer.closest('.answer-row');
-      $('.answer-label', row).textContent = '我会选';
-      $$('[data-answer]', row).forEach(button => {
-        const selected = button === answer;
-        button.classList.toggle('selected', selected);
-        button.setAttribute('aria-pressed', String(selected));
-      });
-      scheduleDraft();
-      return;
-    }
-    const remove = event.target.closest('[data-remove]');
-    if (remove) { questions.splice(Number(remove.dataset.remove), 1); renderQuestions(); saveDraft(); return; }
-    const replace = event.target.closest('[data-replace]');
-    if (replace) openBank(Number(replace.dataset.replace));
-  });
-  $('#category-filter').addEventListener('change', renderQuestions);
-  $('#add-question').addEventListener('click', () => {
-    if (questions.length >= 10) return;
-    const category = CATEGORIES.includes($('#category-filter').value) ? $('#category-filter').value : CATEGORIES[1];
-    questions.push({category, prompt:'', options:['', '', '', ''], answer:-1});
-    renderQuestions(); saveDraft();
-    $(`[data-prompt="${questions.length - 1}"]`)?.focus();
-  });
-  $('#open-bank').addEventListener('click', () => openBank());
-  function openBank(replaceIndex = null) {
-    openDialog(replaceIndex === null ? '从题库挑情景' : '换一道情景', '四类情景混合使用，按自己的性格选题', `<label class="field-label" for="bank-filter">题目分类</label><select class="input" id="bank-filter"><option>全部情景</option>${CATEGORIES.map(c => `<option>${c}</option>`).join('')}</select><div class="bank-list" id="bank-list"></div>`);
-    const render = () => {
-      const filter = $('#bank-filter', root).value;
-      $('#bank-list', root).innerHTML = BANK.map((row, index) => ({row, index})).filter(({row}) => filter === '全部情景' || CATEGORIES[row[0]] === filter).map(({row, index}) => {
-        const used = questions.some((q, i) => i !== replaceIndex && q.prompt === row[1]);
-        return `<article class="bank-item"><span class="question-badge">${CATEGORIES[row[0]]}</span><p>${escape(row[1])}</p><small>${row.slice(2).map((option, j) => `${LETTERS[j]} ${escape(option)}`).join(' · ')}</small><button class="secondary-button" type="button" data-bank="${index}" ${used ? 'disabled' : ''}>${used ? '已选进卷子' : replaceIndex === null ? '选这道题' : '换成这道题'}</button></article>`;
-      }).join('');
-    };
-    $('#bank-filter', root).addEventListener('change', render);
-    $('#bank-list', root).addEventListener('click', event => {
-      const button = event.target.closest('[data-bank]');
-      if (!button) return;
-      const question = bankQuestion(Number(button.dataset.bank));
-      if (replaceIndex === null) { if (questions.length >= 10) return; questions.push(question); }
-      else questions[replaceIndex] = question;
-      closeDialog();
-      $('#category-filter').value = '全部情景';
-      renderQuestions(); saveDraft();
-    });
-    render();
-  }
-
-  function openDialog(title, subtitle, content) {
-    if (root.classList.contains('hidden')) previousFocus = document.activeElement;
-    root.innerHTML = `<div class="overlay"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"><header class="dialog-header"><div><h2 id="dialog-title">${escape(title)}</h2><p>${escape(subtitle)}</p></div><button class="close-button" type="button" aria-label="关闭">×</button></header><div class="dialog-body">${content}</div></section></div>`;
-    root.classList.remove('hidden');
-    $('.page-shell').inert = true;
-    document.body.style.overflow = 'hidden';
-    $('.close-button', root).addEventListener('click', closeDialog);
-    $('.dialog', root).focus();
-  }
-  function closeDialog() {
-    root.classList.add('hidden');
-    root.innerHTML = '';
-    $('.page-shell').inert = false;
-    document.body.style.overflow = '';
-    if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
-  }
-  document.addEventListener('keydown', event => {
-    if (root.classList.contains('hidden')) return;
-    if (event.key === 'Escape') { closeDialog(); return; }
-    if (event.key !== 'Tab') return;
-    const focusable = $$('button:not(:disabled), input:not(:disabled), textarea, select, [href]', root).filter(element => element.getClientRects().length);
-    if (!focusable.length) return;
-    const first = focusable[0], last = focusable.at(-1);
-    if (event.shiftKey && (document.activeElement === first || !focusable.includes(document.activeElement))) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && (document.activeElement === last || !focusable.includes(document.activeElement))) { event.preventDefault(); first.focus(); }
-  });
-  function banner(q) {
-    return `<div class="exam-banner">${avatarHtml(q.ownerAvatar, 'exam-avatar')}<span><strong>出题人 · ${escape(q.ownerName)}</strong><small>${escape(q.signature || '来猜猜我会怎么选')}</small></span></div>`;
-  }
-  function rememberQuiz(q, mine = false) {
-    const old = store.quizzes[q.id];
-    store.quizzes[q.id] = {quiz:q, mine:mine || old?.mine === true, createdAt:old?.createdAt || Date.now()};
-    const ids = Object.keys(store.quizzes).sort((a, b) => store.quizzes[b].createdAt - store.quizzes[a].createdAt);
-    ids.slice(100).forEach(id => { delete store.quizzes[id]; delete store.attempts[id]; delete store.answerDrafts[id]; });
-    persist();
-  }
-  function attemptsFor(id) {
-    const rows = store.attempts[id];
-    return (Array.isArray(rows) ? rows : []).filter(a => a && typeof a.id === 'string' && typeof a.nickname === 'string' && Number.isInteger(a.score) && a.score >= 0 && a.score <= 10 && Array.isArray(a.answers) && a.answers.length === 10 && a.answers.every(n => Number.isInteger(n) && n >= 0 && n < 4)).slice().sort((a, b) => b.score - a.score || a.createdAt - b.createdAt);
-  }
-  const latestAttempt = id => attemptsFor(id).sort((a, b) => b.createdAt - a.createdAt)[0];
-  const tier = score => score >= 9 ? 0 : score >= 7 ? 1 : score >= 5 ? 2 : score >= 3 ? 3 : 4;
-  const tierNames = ['保送区', '稳过区', '擦线区', '补考区', '重修区'];
-  const ranges = ['9–10 题', '7–8 题', '5–6 题', '3–4 题', '0–2 题'];
-  function resultCopy(score) {
-    if (score === 10) return ['天选懂王', '全中！你俩共用一个脑回路吧。祝你们期末双双稳住。'];
-    if (score >= 8) return ['铁杆好友', `猜中了 ${score} 题，朋友的脑回路被你拿捏了。祝你期末发挥也这么稳。`];
-    if (score >= 6) return ['半懂不懂', '默契有一点，下次聊天还能多懂一点。祝你期末顺顺利利。'];
-    if (score >= 4) return ['表面朋友', '这默契有点塑料，要不要找 TA 对一下脑回路？祝你期末别这么悬。'];
-    return ['熟悉的陌生人', '猜的像另一个人，快找 TA 重新认识一下。题可以猜错，不挂科的祝福照送。'];
-  }
-  function ladderHtml(q, currentId = '') {
-    const rows = attemptsFor(q.id);
-    return `<div class="ladder stepped-ladder">${tierNames.map((name, index) => {
-      const members = rows.filter(row => tier(row.score) === index);
-      return `<div class="ladder-tier" style="--step:${index}"><div class="tier-name">${index === 0 ? '♛<br>' : ''}${name}<small>${ranges[index]}</small></div><div class="tier-members">${members.length ? members.slice(0, 20).map(row => `<div class="tier-person ${row.id === currentId ? 'current-person' : ''}">${avatarHtml(row.avatar, 'tier-avatar')}<span class="tier-person-copy"><strong>${escape(row.nickname)}${row.id === currentId ? ' · 本次' : ''}</strong><small>第 ${rows.findIndex(a => a.id === row.id) + 1} 名 · 猜中 ${row.score} 题</small></span></div>`).join('') : '<div class="ladder-empty">这一层还空着</div>'}${members.length > 20 ? `<small class="fine-print">另有 ${members.length - 20} 次答题记录</small>` : ''}</div></div>`;
-    }).join('')}</div>`;
-  }
-  function renderHomeLadder(q = activeQuiz) {
-    if (!q) return;
-    $('#home-ladder').innerHTML = ladderHtml(q);
-    $('#home-ladder-note').textContent = `${q.ownerName} 的卷子 · 本机 ${attemptsFor(q.id).length} 次答题记录`;
-  }
-
-  $('#creator-form').addEventListener('submit', event => {
-    event.preventDefault();
-    const q = currentQuiz();
-    const error = creatorError(q);
-    if (error) { notify(error, true); return; }
-    saveDraft(); rememberQuiz(q, true); activeQuiz = q;
-    goHash(`#quiz=${pack(q)}`);
-    renderHomeLadder(q);
-    openDialog('你的卷子准备好了', '把链接交给朋友，看看谁猜得中你的选择', `${banner(q)}<div class="ready-stamp">✓ 十道情景题已装订</div>${shareField(q)}<div class="dialog-actions"><button class="primary-button" id="creator-ladder" type="button">看这份卷子的天梯</button><button class="secondary-button" id="creator-back" type="button">继续编辑</button></div>`);
-    wireShare(q);
-    $('#creator-ladder', root).addEventListener('click', () => openLanding(q));
-    $('#creator-back', root).addEventListener('click', () => { closeDialog(); goHash(''); });
-  });
-  function renderPreview(q) {
-    return q.questions.map((question, index) => `<fieldset class="exam-question"><legend><span class="exam-number">${String(index + 1).padStart(2, '0')}</span>${escape(question.prompt)}</legend><div class="exam-options">${question.options.map((option, j) => `<div class="exam-option"><span>${LETTERS[j]}</span><span>${escape(option)}</span></div>`).join('')}</div></fieldset>`).join('');
-  }
-  $('#preview-button').addEventListener('click', () => {
-    const q = currentQuiz();
-    const error = creatorError(q);
-    if (error) { notify(error, true); return; }
-    saveDraft();
-    openDialog('试卷预览', '完整十题 · 预览不计成绩，也不加入天梯', `${banner(q)}<p class="sealed">── 密封线内不要答题 ──</p>${renderPreview(q)}`);
-  });
-
-  function openLanding(q) {
-    activeQuiz = q;
-    renderHomeLadder(q);
-    const last = latestAttempt(q.id);
-    const buttons = last ? '<button class="primary-button" id="my-result" type="button">查看我的答卷</button><button class="secondary-button" id="make-own-quiz" type="button">我也要出题</button><button class="quiet-button" id="retry-exam" type="button">再猜一次</button>' : '<button class="primary-button" id="start-exam" type="button">去答题 ↗</button>';
-    openDialog('不挂科天梯', `${q.ownerName} 的十道情景题 · 猜中越多，爬得越高`, `${banner(q)}${last ? `<p class="ready-stamp">你上次猜中 ${last.score} 题，爬到${tierNames[tier(last.score)]}</p>` : ''}${ladderHtml(q, last?.id)}<p class="privacy-note">静态体验版 · 本机 ${attemptsFor(q.id).length} 次答题记录。同一个人在这里可多次作答，其他设备的成绩不会自动同步。</p><div class="dialog-actions">${buttons}</div>${last ? shareField(q) : ''}`);
-    $('#start-exam', root)?.addEventListener('click', () => openExam(q));
-    $('#my-result', root)?.addEventListener('click', () => openResult(q, last));
-    $('#make-own-quiz', root)?.addEventListener('click', startCreator);
-    $('#retry-exam', root)?.addEventListener('click', () => { delete store.answerDrafts[q.id]; openExam(q); });
-    if (last) wireShare(q);
-  }
-  function startCreator() {
-    closeDialog(); goHash('');
-    $('#creator-title').scrollIntoView({block:'start', behavior:'smooth'});
-    $('#owner-name').focus({preventScroll:true});
-  }
-
-  function openExam(q) {
-    const saved = store.answerDrafts[q.id];
-    const answers = Array.isArray(saved?.answers) && saved.answers.length === 10 ? saved.answers.map(value => Number.isInteger(value) && value >= 0 && value < 4 ? value : -1) : Array(10).fill(-1);
-    temporaryPhoto = photo(saved?.avatar ?? store.profile?.avatar);
-    const personName = typeof saved?.nickname === 'string' ? saved.nickname.slice(0, 24) : typeof store.profile?.nickname === 'string' ? store.profile.nickname.slice(0, 24) : '';
-    const fields = q.questions.map((question, i) => `<fieldset class="exam-question"><legend><span class="exam-number">${String(i + 1).padStart(2, '0')}</span>${escape(question.prompt)}</legend><div class="exam-options">${question.options.map((option, j) => `<label class="exam-option"><input type="radio" name="q${i}" value="${j}" ${answers[i] === j ? 'checked' : ''}><span><b>${LETTERS[j]}</b> ${escape(option)}</span></label>`).join('')}</div></fieldset>`).join('');
-    openDialog('期末测试卷', `猜猜 ${q.ownerName} 会怎么选 · 10 道情景题`, `${banner(q)}<p class="sealed">── 密封线内不要答题 ──</p><form id="exam-form"><div class="name-panel"><div><label for="answer-name">答题昵称 *</label><input class="input" id="answer-name" maxlength="24" autocomplete="nickname" value="${escape(personName)}" placeholder="榜单上显示的名字"></div><div><label for="answer-photo">头像选填</label><label class="avatar-upload" id="answer-photo-label" for="answer-photo">${avatarHtml(temporaryPhoto)}<input id="answer-photo" type="file" accept="image/png,image/jpeg,image/webp" hidden></label></div></div><p class="progress-note" id="exam-progress"></p>${fields}<div class="dialog-actions"><button class="primary-button" type="submit">交卷看分数 ↗</button></div></form>`);
-    let submitting = false;
-    const save = () => {
-      const nickname = $('#answer-name', root).value;
-      store.answerDrafts[q.id] = {nickname, avatar:temporaryPhoto, answers:[...answers]};
-      persist();
-      $('#exam-progress', root).textContent = `已完成 ${answers.filter(a => a >= 0).length} / 10 题 · 作答进度保存在本机`;
-    };
-    const readPhoto = async event => {
-      const avatar = await uploadPhoto(event.target.files[0]);
-      if (avatar === null || !$('#answer-photo-label', root)) return;
-      temporaryPhoto = avatar;
-      $('img', $('#answer-photo-label', root)).src = avatar || defaultAvatar;
-      save();
-    };
-    $('#answer-photo', root).addEventListener('change', readPhoto);
-    $('#answer-name', root).addEventListener('input', save);
-    $$('input[type=radio]', root).forEach(input => input.addEventListener('change', () => { answers[Number(input.name.slice(1))] = Number(input.value); save(); }));
-    $('#exam-progress', root).textContent = `已完成 ${answers.filter(a => a >= 0).length} / 10 题 · 作答进度保存在本机`;
-    $('#exam-form', root).addEventListener('submit', event => {
-      event.preventDefault();
-      if (submitting) return;
-      const nickname = $('#answer-name', root).value.trim();
-      if (!nickname) { $('#answer-name', root).focus(); notify('写个昵称再交卷，天梯上要认得出你。', true); return; }
-      const missing = answers.findIndex(answer => answer < 0);
-      if (missing >= 0) { $(`input[name="q${missing}"]`, root).focus(); notify(`第 ${missing + 1} 题还没选答案。`, true); return; }
-      submitting = true;
-      const score = q.questions.reduce((sum, question, i) => sum + Number(answers[i] === question.answer), 0);
-      const attempt = {id:newId(), nickname, avatar:temporaryPhoto, score, answers:[...answers], createdAt:Date.now()};
-      store.attempts[q.id] = [...attemptsFor(q.id), attempt].sort((a, b) => a.createdAt - b.createdAt).slice(-200);
-      store.profile = {nickname, avatar:temporaryPhoto};
-      delete store.answerDrafts[q.id];
-      rememberQuiz(q);
-      openResult(q, attempt);
-    });
-  }
-
-  function openResult(q, attempt) {
-    const [title, line] = resultCopy(attempt.score);
-    const review = q.questions.map((question, i) => {
-      const correct = attempt.answers[i] === question.answer;
-      return `<article class="review-row ${correct ? 'correct' : 'wrong'}"><span class="review-index">${correct ? '✓' : '×'}</span><div class="review-copy"><strong>${i + 1}. ${escape(question.prompt)}</strong><small>你猜 · ${LETTERS[attempt.answers[i]]} ${escape(question.options[attempt.answers[i]])}</small><small>TA 的选择 · <b>${LETTERS[question.answer]} ${escape(question.options[question.answer])}</b></small></div></article>`;
-    }).join('');
-    const all = attemptsFor(q.id);
-    const rank = all.findIndex(row => row.id === attempt.id) + 1;
-    openDialog('交卷完成', `${attempt.nickname}，来看看你有多懂 TA`, `<div class="result-score"><div class="score-ring"><strong>${attempt.score * 10}</strong><span>分 · 猜中 ${attempt.score}/10 题</span></div><h3 class="result-title">${title}</h3><p class="result-line">${escape(line)}</p><span class="result-zone">${tierNames[tier(attempt.score)]} · 本机第 ${rank} 名</span></div><div class="dialog-actions"><button class="primary-button" id="back-ladder" type="button">回天梯看位置 ↗</button></div><div class="side-heading review-heading"><h3>红笔批改 · 逐题对照</h3><span>✓ 猜中　× 猜错</span></div><div class="answer-review">${review}</div>`);
-    $('#back-ladder', root).addEventListener('click', () => openLanding(q));
-    renderHomeLadder(q);
-  }
-
-  async function uploadPhoto(file) {
-    if (!file) return null;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) { notify('请选择 5 MB 以内的 JPG、PNG 或 WebP 图片。', true); return null; }
-    const objectUrl = URL.createObjectURL(file);
-    try {
-      const image = new Image();
-      image.src = objectUrl;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 64;
-      const context = canvas.getContext('2d');
-      context.fillStyle = '#fffefa'; context.fillRect(0, 0, 64, 64);
-      const size = Math.min(image.naturalWidth, image.naturalHeight);
-      if (!size) throw new Error('Empty image');
-      context.drawImage(image, (image.naturalWidth - size) / 2, (image.naturalHeight - size) / 2, size, size, 0, 0, 64, 64);
-      const result = canvas.toDataURL('image/jpeg', 0.62);
-      if (!validPhoto(result)) throw new Error('Image too large');
-      return result;
-    } catch { notify('图片读取失败，换一张试试。', true); return null; }
-    finally { URL.revokeObjectURL(objectUrl); }
-  }
-  $('#owner-photo').addEventListener('change', async event => {
-    const result = await uploadPhoto(event.target.files[0]);
-    if (result === null) return;
-    creatorPhoto = result;
-    $('#owner-avatar-preview').src = result || defaultAvatar;
-    saveDraft();
-  });
-  $('#reset-avatar').addEventListener('click', () => { creatorPhoto = ''; $('#owner-avatar-preview').src = defaultAvatar; $('#owner-photo').value = ''; saveDraft(); });
-  ['#owner-name', '#signature'].forEach(selector => $(selector).addEventListener('input', scheduleDraft));
-
-  function openLibrary() {
-    const entries = Object.values(store.quizzes).filter(item => validQuiz(item?.quiz)).sort((a, b) => b.createdAt - a.createdAt);
-    const mine = entries.filter(item => item.mine);
-    const answered = entries.filter(item => attemptsFor(item.quiz.id).length);
-    const section = (title, list, mineSection) => `<h3 class="library-title">${title}</h3>${list.length ? list.map(item => `<article class="library-item">${avatarHtml(item.quiz.ownerAvatar)}<div><strong>${escape(item.quiz.ownerName)} 的情景卷</strong><small>${mineSection ? '本机创建' : `最近猜中 ${latestAttempt(item.quiz.id).score} 题`} · ${attemptsFor(item.quiz.id).length} 次作答</small></div><button class="secondary-button" type="button" data-library="${escape(item.quiz.id)}">${mineSection ? '查看 / 分享' : '看天梯'}</button></article>`).join('') : '<p class="empty-state">这里还空着，先玩一份卷子吧。</p>'}`;
-    openDialog('我的卷子', '创建过的卷子、答过的成绩，均保存在本机浏览器', `${section('我出的题', mine, true)}${section('我答过的题', answered, false)}<p class="privacy-note">清除浏览器网站数据会删除这里的草稿与记录，已复制的卷子链接仍可打开。</p>`);
-    $$('[data-library]', root).forEach(button => button.addEventListener('click', () => {
-      const q = store.quizzes[button.dataset.library].quiz;
-      activeQuiz = q;
-      goHash(`#quiz=${pack(q)}`);
-      openLanding(q);
-      if (store.quizzes[q.id].mine && !latestAttempt(q.id)) {
-        $('.dialog-body', root).insertAdjacentHTML('beforeend', shareField(q)); wireShare(q);
-      }
-    }));
-  }
-  $('#my-quizzes').addEventListener('click', openLibrary);
-  $('#friend-link').addEventListener('click', () => {
-    openDialog('打开朋友的卷子', '粘贴朋友发来的完整链接，即可进入 TA 的天梯', '<label class="field-label" for="friend-url">答题链接</label><textarea class="textarea" id="friend-url" placeholder="https://…/#quiz=…"></textarea><div class="dialog-actions"><button class="primary-button" id="open-friend-url" type="button">打开卷子</button></div>');
-    $('#open-friend-url', root).addEventListener('click', () => {
-      const text = $('#friend-url', root).value.trim();
-      try {
-        const hash = text.startsWith('#') ? text : new URL(text).hash;
-        if (!hash.startsWith('#quiz=')) throw new Error('没有找到卷子内容。');
-        const q = unpack(hash.slice(6));
-        goHash(`#quiz=${pack(q)}`); rememberQuiz(q); openLanding(q);
-      } catch { notify('这不是有效的卷子链接，请复制完整内容。', true); }
-    });
-  });
-  $('#privacy-button').addEventListener('click', () => openDialog('使用与隐私说明', '静态体验版 · 无登录 · 无外部追踪脚本', '<div class="info-copy"><p>昵称、头像、草稿和答卷记录存放在当前浏览器。发布到 GitHub Pages 后，网站访问本身仍受托管平台的日志和隐私政策约束。</p><p>分享链接携带出题昵称、压缩后的头像、全部题目以及标准答案。收到链接的人可以查看或修改其中的数据，因此这里适合熟人之间的趣味互动。</p><p>各设备的排行榜独立保存。出题人不会自动收到朋友的成绩，清除网站数据会删除本机记录。统一榜单和可信计分需要另接后端。</p><p>自定义内容由出题人提供，请避免填写他人隐私、侮辱性内容或敏感信息。不喜欢某份内容时可关闭页面，正式公开运营前还需要服务端审核和举报处理。</p><p>“不挂科”是趣味祝福，分数衡量这份卷子的猜中数量，不预测考试结果。默认猫头像为本站绘制。</p></div>'));
-
-  function openRoute() {
-    const hash = location.hash;
-    if (!hash) { closeDialog(); return; }
-    if (!hash.startsWith('#quiz=')) { closeDialog(); notify('链接格式无法识别。', true); return; }
-    try { const q = unpack(hash.slice(6)); rememberQuiz(q); openLanding(q); }
-    catch { closeDialog(); notify('卷子链接无效、过长或内容不完整。', true); }
-  }
-  window.addEventListener('hashchange', openRoute);
-  window.addEventListener('pagehide', () => { if (draftTimer) saveDraft(); });
-  $('#owner-name').value = typeof store.draft?.ownerName === 'string' ? store.draft.ownerName.slice(0, 24) : '';
-  $('#signature').value = typeof store.draft?.signature === 'string' ? store.draft.signature.slice(0, 64) : '';
-  $('#owner-avatar-preview').src = creatorPhoto || defaultAvatar;
-  renderQuestions();
-  openRoute();
+ window.visualViewport?.addEventListener('resize',updateViewport);
+ window.visualViewport?.addEventListener('scroll',updateViewport);
+ window.addEventListener('resize',updateViewport);
+ document.addEventListener('focusin',updateViewport);
+ document.addEventListener('focusout',()=>requestAnimationFrame(updateViewport));
+ updateViewport();
+ function openRoute(){if(!location.hash){go('home');return;}try{if(!location.hash.startsWith('#quiz='))throw Error();q=unpack(location.hash.slice(6));remember(q);attempt=latest();go('ladder');}catch{clearRoute();go('home');toast('卷子链接不完整，重新复制一次吧');}}
+ window.addEventListener('hashchange',openRoute);
+ openRoute();
 })();
