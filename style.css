@@ -226,7 +226,7 @@ textarea { resize: vertical; min-height: 6em; }
 .ready-envelope { width: min(250px, 93%); position: relative; margin: 0 0 18px; padding: 0 14px; }
 .envelope-back, .envelope-front { position: absolute; inset: 35% 0 0; background: #c9addf; border-radius: 14px; }
 .envelope-paper { position: relative; display: grid; gap: 5px; place-items: center; padding: 15px 10px 68px; background: var(--paper); border: 1px solid var(--line); border-radius: 9px; transform: rotate(-3deg); }
-.envelope-front { background: #dfc9ef; clip-path: polygon(0 0, 50% 65%, 100% 0, 100% 100%, 0 100%); }
+.envelope-front { inset: 52% 0 0; background: #dfc9ef; clip-path: polygon(0 0, 50% 65%, 100% 0, 100% 100%, 0 100%); }
 .seal { position: absolute; bottom: 18px; left: calc(50% - 18px); color: white; background: var(--pen); border-radius: 50%; display: grid; place-items: center; width: 36px; height: 36px; }
 .owner-note, .review-caption, .ladder-sub, .result-quote, .status-line { color: var(--muted); }
 .owner-note { margin-bottom: 22px; }

@@ -1406,6 +1406,51 @@
       return "";
     }
   }
+  function stripWebpMeta(photo) {
+    try {
+      if (typeof photo !== "string" || !photo.startsWith("data:image/webp;base64,")) return photo;
+      const bin = atob(photo.slice(23));
+      const b = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+      if (b.length < 20 || String.fromCharCode(b[0], b[1], b[2], b[3]) !== "RIFF" || String.fromCharCode(b[8], b[9], b[10], b[11]) !== "WEBP") return photo;
+      const keep = [];
+      let i = 12,
+        changed = false,
+        image = null;
+      while (i + 8 <= b.length) {
+        const tag = String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+        const size = b[i + 4] | (b[i + 5] << 8) | (b[i + 6] << 16) | (b[i + 7] << 24);
+        const end = i + 8 + size + (size & 1);
+        if (end > b.length + 1) return photo;
+        if (tag === "ICCP" || tag === "EXIF" || tag === "XMP ") changed = true;
+        else {
+          keep.push(b.slice(i, Math.min(end, b.length)));
+          if (tag === "VP8 " || tag === "VP8L") image = tag;
+        }
+        i = end;
+      }
+      if (!changed || !image || keep.some((c) => String.fromCharCode(c[0], c[1], c[2], c[3]) === "ANIM")) return photo;
+      // Drop the VP8X header too when the image is a plain still frame.
+      const parts = keep.filter((c) => String.fromCharCode(c[0], c[1], c[2], c[3]) !== "VP8X");
+      if (parts.length !== 1) return photo;
+      const body = parts[0];
+      const out = new Uint8Array(12 + body.length);
+      out.set([82, 73, 70, 70], 0);
+      const riff = out.length - 8;
+      out[4] = riff & 255;
+      out[5] = (riff >> 8) & 255;
+      out[6] = (riff >> 16) & 255;
+      out[7] = (riff >> 24) & 255;
+      out.set([87, 69, 66, 80], 8);
+      out.set(body, 12);
+      let str = "";
+      for (let k = 0; k < out.length; k += 8192) str += String.fromCharCode(...out.subarray(k, k + 8192));
+      const value = "data:image/webp;base64," + btoa(str);
+      return validPhoto(value) && value.length < photo.length ? value : photo;
+    } catch {
+      return photo;
+    }
+  }
   async function compactQuizTuple(item, includePhoto = true) {
     const questions =
       item.schemaVersion === 4
@@ -1456,6 +1501,7 @@
           : validPhoto(item.ownerAvatar)
             ? ""
             : item.ownerAvatar;
+    if (includePhoto === true) photo = stripWebpMeta(photo);
     return item.schemaVersion === 4
       ? [
           4,
@@ -3157,8 +3203,9 @@
           draft.ownerName = nick;
           draft.ownerAvatar = av;
           draft.freshOpen = true;
+          draft.step = 0;
           saveDraft();
-          go("identity");
+          go("create", { index: 0 });
         } else {
           saveDraft();
           go("identity");
