@@ -299,7 +299,10 @@ textarea { resize: vertical; min-height: 6em; }
 .invite-poster { display: block; width: 100%; min-height: 210px; flex: 1 0 0; object-fit: contain; }
 .poster-actions { flex: none; max-height: 43%; margin-top: 8px; border-top: 1px solid var(--line); padding-top: 12px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
 .poster-actions button { font-size: 1rem; padding-inline: 6px; min-height: 46px; }
-.poster-actions .primary, .poster-link-details, .poster-actions:has(#poster-system-share:not([hidden])) .poster-link-toggle { grid-column: 1/-1; }
+.poster-actions .primary, .poster-link-details { grid-column: 1/-1; }
+.poster-actions.three-actions { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.poster-actions.three-actions .primary { grid-column: auto; }
+.poster-actions.three-actions button { font-size: .9375rem; padding-inline: 4px; }
 .poster-link-details .link-field { min-height: 5rem; }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--viewport-offset-top) + env(safe-area-inset-top,0px) + 10px); width: max-content; max-width: 90%; color: white; background: var(--ink); font-size: .9375rem; border-radius: 14px; padding: 10px 16px; z-index: 9; pointer-events: none; }
 .confetti { pointer-events: none; position: absolute; inset: 0; overflow: hidden; }

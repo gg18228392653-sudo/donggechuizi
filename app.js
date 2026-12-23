@@ -3125,23 +3125,48 @@
       return "当前是本机或局域网地址。朋友的设备可能无法访问此地址。发布到公网后，请重新生成海报。";
     return "";
   }
+  async function copyText(value) {
+    try {
+      if (!navigator.clipboard?.writeText) throw Error();
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {}
+    try {
+      const area = document.createElement("textarea");
+      area.value = value;
+      area.setAttribute("readonly", "");
+      area.style.cssText =
+        "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;";
+      document.body.append(area);
+      area.focus();
+      area.select();
+      area.setSelectionRange(0, value.length);
+      const ok = document.execCommand("copy");
+      area.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
   async function shareSheet() {
     const item = structuredClone(q),
       fullUrl = shareUrl(item);
     activeShareLink = "";
     sheet(
       "邀请朋友",
-      `<p class="poster-subtitle">${esc(item.ownerName)} 的专属答题邀请</p><p class="poster-address" id="poster-address" role="note">${esc(shareAddressNote())}</p><p class="poster-error" id="poster-error" role="status">正在生成海报…</p><img class="invite-poster" id="invite-poster" hidden alt="${esc(item.ownerName)} 的专属答题邀请海报">`,
-      `<div class="poster-actions"><button class="primary" id="poster-save" type="button" disabled>保存邀请海报</button><button class="secondary" id="poster-system-share" type="button" hidden>分享海报</button><button class="secondary" id="copy-compact-link" type="button" data-action="copy">复制卷子链接</button><button class="tool-btn poster-link-toggle" id="poster-link-toggle" type="button" aria-expanded="false" aria-controls="poster-link-details">查看完整链接</button><div class="poster-link-details" id="poster-link-details" hidden><textarea class="link-field" id="share-link" readonly aria-label="卷子链接">${esc(fullUrl)}</textarea></div></div>`,
+      '<p class="poster-subtitle">NAME 的专属答题邀请</p><p class="poster-address" id="poster-address" role="note">ADDR</p><p class="poster-error" id="poster-error" role="status">正在生成海报…</p><img class="invite-poster" id="invite-poster" hidden alt="NAME 的专属答题邀请海报">'
+        .replace(/NAME/g, esc(item.ownerName))
+        .replace("ADDR", esc(shareAddressNote())),
+      '<div class="poster-actions three-actions"><button class="secondary" id="poster-system-share" type="button" disabled>分享海报</button><button class="primary" id="poster-save" type="button" disabled>保存海报</button><button class="secondary" id="share-link-btn" type="button" disabled>分享链接</button></div>',
     );
     const modal = $(".sheet", overlay);
     modal.classList.add("poster-sheet");
     $(".sheet-body", modal).tabIndex = 0;
     const image = $("#invite-poster", modal),
       error = $("#poster-error", modal),
-      input = $("#share-link", modal),
       saveButton = $("#poster-save", modal),
-      shareButton = $("#poster-system-share", modal);
+      shareButton = $("#poster-system-share", modal),
+      linkButton = $("#share-link-btn", modal);
     let objectUrl = "";
     const live = () =>
       modal.isConnected && !overlay.hidden && $(".sheet", overlay) === modal;
@@ -3152,34 +3177,13 @@
       }
     });
     observer.observe(overlay, { childList: true, attributes: true });
-    const legacyButton = document.createElement("button");
-    legacyButton.type = "button";
-    legacyButton.className = "secondary";
-    legacyButton.textContent = "复制旧浏览器兼容链接";
-    $("#poster-link-details", modal).append(legacyButton);
-    legacyButton.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(fullUrl);
-        if (live()) toast("兼容链接已复制");
-      } catch {
-        if (live()) {
-          input.value = fullUrl;
-          input.focus();
-          input.select();
-          toast("兼容链接已选中，长按复制");
-        }
-      }
-    });
-    $("#poster-link-toggle", modal).addEventListener("click", (event) => {
-      const details = $("#poster-link-details", modal),
-        open = details.hidden;
-      details.hidden = !open;
-      event.currentTarget.setAttribute("aria-expanded", String(open));
-      event.currentTarget.textContent = open ? "收起链接" : "查看完整链接";
-    });
+    const inWeChat = /MicroMessenger/i.test(navigator.userAgent || "");
     let url = fullUrl,
       posterUrl = fullUrl,
-      posterAvatarNote = "";
+      posterAvatarNote = "",
+      posterBlob = null;
+    const filename =
+      item.ownerName.replace(/[\\/:*?"<>|]/g, "_") + "-懂个锤子邀请海报.png";
     try {
       url = await compactShareUrl(item);
     } catch {}
@@ -3189,11 +3193,88 @@
       posterUrl = url;
     }
     if (!live()) return;
-    activeShareLink = url;
-    input.value = url;
+    // The shared link is the short poster-QR link (same avatar as the poster).
+    activeShareLink = posterUrl;
+    const canShareFiles = (file) => {
+      try {
+        return Boolean(
+          file && navigator.share && navigator.canShare?.({ files: [file] }),
+        );
+      } catch {
+        return false;
+      }
+    };
+    const download = () => {
+      if (!objectUrl) return;
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+    };
+    const longPressHint = () => {
+      if (!live()) return;
+      error.textContent = "请长按上方海报，保存或发送给朋友。";
+      image.scrollIntoView?.({ block: "nearest" });
+    };
+    shareButton.addEventListener("click", async () => {
+      if (!posterBlob) return;
+      const file =
+        typeof File === "function"
+          ? new File([posterBlob], filename, { type: "image/png" })
+          : null;
+      if (!inWeChat && canShareFiles(file)) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: item.ownerName + " 的默契测试",
+          });
+          return;
+        } catch (issue) {
+          if (issue?.name === "AbortError") return;
+        }
+      }
+      longPressHint();
+    });
+    saveButton.addEventListener("click", () => {
+      if (!objectUrl) return;
+      if (inWeChat) {
+        longPressHint();
+        return;
+      }
+      download();
+      if (live()) error.textContent = "已发起下载，也可以长按海报保存。";
+    });
+    linkButton.addEventListener("click", async () => {
+      const link = activeShareLink || posterUrl;
+      let canShareUrl = false;
+      try {
+        canShareUrl = Boolean(
+          navigator.share &&
+            (!navigator.canShare || navigator.canShare({ url: link })),
+        );
+      } catch {}
+      if (canShareUrl && !inWeChat) {
+        try {
+          await navigator.share({
+            title: item.ownerName + " 的专属答题邀请",
+            url: link,
+          });
+          return;
+        } catch (issue) {
+          if (issue?.name === "AbortError") return;
+        }
+      }
+      const ok = await copyText(link);
+      if (!live()) return;
+      if (ok) toast("卷子链接已复制");
+      else window.prompt("长按复制下面的链接", link);
+    });
     try {
       const poster = await buildInvitePoster(item, posterUrl);
       if (!live()) return;
+      posterBlob = poster.blob;
       objectUrl = URL.createObjectURL(poster.blob);
       image.src = objectUrl;
       await image.decode();
@@ -3201,44 +3282,15 @@
       image.hidden = false;
       error.textContent = posterAvatarNote;
       saveButton.disabled = false;
-      const filename = `${item.ownerName.replace(/[\\/:*?"<>|]/g, "_")}-懂个锤子邀请海报.png`,
-        download = () => {
-          const anchor = document.createElement("a");
-          anchor.href = objectUrl;
-          anchor.download = filename;
-          document.body.append(anchor);
-          anchor.click();
-          anchor.remove();
-          error.textContent = "已发起下载，也可以长按海报保存。";
-        };
-      saveButton.addEventListener("click", download);
-      const file =
-        typeof File === "function"
-          ? new File([poster.blob], filename, { type: "image/png" })
-          : null;
-      if (file && navigator.canShare?.({ files: [file] }) && navigator.share) {
-        shareButton.hidden = false;
-        shareButton.addEventListener("click", async () => {
-          try {
-            await navigator.share({
-              files: [file],
-              title: `${item.ownerName} 的默契测试`,
-            });
-          } catch (issue) {
-            if (issue.name !== "AbortError" && live())
-              error.textContent = "系统分享没有完成，可以保存图片后自行发送。";
-          }
-        });
-      }
+      shareButton.disabled = false;
+      linkButton.disabled = false;
     } catch (issue) {
       if (live()) {
-        activeShareLink = fullUrl;
-        input.value = fullUrl;
         error.textContent =
-          (issue.message || "海报生成失败") +
-          " 已保留完整卷子链接，可复制发送。";
+          (issue.message || "海报生成失败") + " 仍可点“分享链接”发送卷子。";
         saveButton.textContent = "海报暂时无法生成";
         image.hidden = true;
+        linkButton.disabled = false;
       }
     }
   }
@@ -3652,25 +3704,6 @@
       case "share":
         await shareSheet();
         break;
-      case "copy": {
-        const input = $("#share-link"),
-          value = input?.value || shareUrl();
-        try {
-          if (!navigator.clipboard?.writeText) throw Error();
-          await navigator.clipboard.writeText(value);
-          if (input?.isConnected) toast("卷子链接已复制");
-        } catch {
-          if (input?.isConnected) {
-            const details = input.closest(".poster-link-details");
-            if (details?.hidden) $("#poster-link-toggle").click();
-            input.focus();
-            input.select();
-            toast("链接已选中，长按复制");
-          } else toast("链接复制失败，请重试");
-        }
-        break;
-      }
-
       case "ready":
         go("ready");
         break;
