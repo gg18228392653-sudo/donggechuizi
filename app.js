@@ -1579,9 +1579,504 @@
   async function compactShareUrl(item = q, includePhoto = true) {
     return linkFor(`#qz=${await packCompact(item, includePhoto)}`);
   }
+
+  // ---- Dense binary links for poster QR codes (#qy.) and result links (#yr.) ----
+  const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  function base32Encode(bytes) {
+    let bits = 0,
+      value = 0,
+      out = "";
+    for (const b of bytes) {
+      value = (value << 8) | b;
+      bits += 8;
+      while (bits >= 5) {
+        out += B32[(value >>> (bits - 5)) & 31];
+        bits -= 5;
+      }
+    }
+    if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+    return out;
+  }
+  function base32Decode(text) {
+    const clean = String(text).toUpperCase().replace(/[^A-Z2-7]/g, "");
+    let bits = 0,
+      value = 0;
+    const out = [];
+    for (const ch of clean) {
+      value = (value << 5) | B32.indexOf(ch);
+      bits += 5;
+      if (bits >= 8) {
+        out.push((value >>> (bits - 8)) & 255);
+        bits -= 8;
+      }
+    }
+    return new Uint8Array(out);
+  }
+  async function deflateBytes(bytes) {
+    if (typeof CompressionStream !== "function") return null;
+    const stream = new Blob([bytes])
+      .stream()
+      .pipeThrough(new CompressionStream("deflate"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  async function inflateBytes(bytes) {
+    if (typeof DecompressionStream !== "function") throw Error();
+    const stream = new Blob([bytes])
+      .stream()
+      .pipeThrough(new DecompressionStream("deflate"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  class ByteWriter {
+    constructor() {
+      this.out = [];
+    }
+    byte(v) {
+      this.out.push(v & 255);
+    }
+    bytes(arr) {
+      for (const b of arr) this.out.push(b);
+    }
+    str(text) {
+      const b = new TextEncoder().encode(String(text ?? ""));
+      if (b.length > 255) throw Error();
+      this.byte(b.length);
+      this.bytes(b);
+    }
+    done() {
+      return new Uint8Array(this.out);
+    }
+  }
+  class ByteReader {
+    constructor(bytes) {
+      this.b = bytes;
+      this.i = 0;
+    }
+    byte() {
+      if (this.i >= this.b.length) throw Error();
+      return this.b[this.i++];
+    }
+    take(n) {
+      if (this.i + n > this.b.length) throw Error();
+      const v = this.b.slice(this.i, this.i + n);
+      this.i += n;
+      return v;
+    }
+    str() {
+      return new TextDecoder("utf-8", { fatal: true }).decode(
+        this.take(this.byte()),
+      );
+    }
+  }
+  const uuidRe =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  function writeId(w, value) {
+    if (uuidRe.test(value)) {
+      w.byte(0);
+      const hex = value.replace(/-/g, "");
+      for (let i = 0; i < 32; i += 2)
+        w.byte(parseInt(hex.slice(i, i + 2), 16));
+    } else {
+      w.byte(1);
+      w.str(value);
+    }
+  }
+  function readId(r) {
+    const kind = r.byte();
+    if (kind === 0) {
+      const h = Array.from(r.take(16), (b) =>
+        b.toString(16).padStart(2, "0"),
+      ).join("");
+      return (
+        h.slice(0, 8) +
+        "-" +
+        h.slice(8, 12) +
+        "-" +
+        h.slice(12, 16) +
+        "-" +
+        h.slice(16, 20) +
+        "-" +
+        h.slice(20)
+      );
+    }
+    if (kind === 1) return r.str();
+    throw Error();
+  }
+  // 16x16 thumbnail, 8-colour palette, 3 bits per pixel = 120 bytes.
+  const THUMB_PX = 16,
+    THUMB_COLORS = 8,
+    THUMB_BYTES = THUMB_COLORS * 3 + Math.ceil((THUMB_PX * THUMB_PX * 3) / 8);
+  async function thumbEncode(photo) {
+    try {
+      const image = new Image();
+      image.src = photo;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = THUMB_PX;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.fillStyle = "#fffaf7";
+      ctx.fillRect(0, 0, THUMB_PX, THUMB_PX);
+      const size = Math.min(image.naturalWidth, image.naturalHeight) || 1;
+      ctx.drawImage(
+        image,
+        (image.naturalWidth - size) / 2,
+        (image.naturalHeight - size) / 2,
+        size,
+        size,
+        0,
+        0,
+        THUMB_PX,
+        THUMB_PX,
+      );
+      const data = ctx.getImageData(0, 0, THUMB_PX, THUMB_PX).data;
+      const pixels = [];
+      for (let i = 0; i < data.length; i += 4)
+        pixels.push([data[i], data[i + 1], data[i + 2]]);
+      let boxes = [pixels];
+      while (boxes.length < THUMB_COLORS) {
+        let best = -1,
+          bestRange = -1,
+          bestAxis = 0;
+        boxes.forEach((box, bi) => {
+          if (box.length < 2) return;
+          for (let axis = 0; axis < 3; axis++) {
+            let lo = 255,
+              hi = 0;
+            for (const p of box) {
+              lo = Math.min(lo, p[axis]);
+              hi = Math.max(hi, p[axis]);
+            }
+            const range = (hi - lo) * Math.log2(box.length + 1);
+            if (range > bestRange) {
+              bestRange = range;
+              best = bi;
+              bestAxis = axis;
+            }
+          }
+        });
+        if (best < 0 || bestRange <= 0) break;
+        const box = boxes[best]
+          .slice()
+          .sort((a, b) => a[bestAxis] - b[bestAxis]);
+        const mid = box.length >> 1;
+        boxes.splice(best, 1, box.slice(0, mid), box.slice(mid));
+      }
+      const palette = boxes.map((box) => {
+        const sum = [0, 0, 0];
+        for (const p of box) for (let a = 0; a < 3; a++) sum[a] += p[a];
+        return sum.map((v) => Math.round(v / Math.max(1, box.length)));
+      });
+      while (palette.length < THUMB_COLORS)
+        palette.push(palette[0] || [255, 255, 255]);
+      const index = pixels.map((p) => {
+        let bi = 0,
+          bd = Infinity;
+        palette.forEach((c, ci) => {
+          const d =
+            (c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2 + (c[2] - p[2]) ** 2;
+          if (d < bd) {
+            bd = d;
+            bi = ci;
+          }
+        });
+        return bi;
+      });
+      const out = [];
+      for (const c of palette) out.push(c[0], c[1], c[2]);
+      let acc = 0,
+        nb = 0;
+      for (const v of index) {
+        acc = (acc << 3) | v;
+        nb += 3;
+        while (nb >= 8) {
+          out.push((acc >>> (nb - 8)) & 255);
+          nb -= 8;
+        }
+      }
+      if (nb) out.push((acc << (8 - nb)) & 255);
+      return new Uint8Array(out);
+    } catch {
+      return null;
+    }
+  }
+  function thumbDecode(bytes) {
+    const palBytes = THUMB_COLORS * 3;
+    if (bytes.length < THUMB_BYTES) throw Error();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = THUMB_PX;
+    const ctx = canvas.getContext("2d");
+    const img = ctx.createImageData(THUMB_PX, THUMB_PX);
+    const total = THUMB_PX * THUMB_PX;
+    for (let i = 0; i < total; i++) {
+      const bit = i * 3,
+        at = palBytes + (bit >> 3),
+        shift = bit & 7;
+      const v = ((bytes[at] ?? 0) << 8) | (bytes[at + 1] ?? 0);
+      const idx = (v >>> (16 - shift - 3)) & 7;
+      img.data[i * 4] = bytes[idx * 3];
+      img.data[i * 4 + 1] = bytes[idx * 3 + 1];
+      img.data[i * 4 + 2] = bytes[idx * 3 + 2];
+      img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    const value = canvas.toDataURL("image/png");
+    return validPhoto(value) ? value : "";
+  }
+  function bankMatchV4(question) {
+    return SHARE_BANK_V4.findIndex(
+      (row) =>
+        row[0] === question.type &&
+        CATS[row[1]] === question.category &&
+        row[2] === question.prompt &&
+        row[3].length === question.options.length &&
+        row[3].every((option, i) => option === question.options[i]),
+    );
+  }
+  function legacyMatch(question) {
+    return LEGACY_BANK.findIndex(
+      (row) =>
+        CATS[row[0]] === question.category &&
+        row[1] === question.prompt &&
+        row.slice(2).every((o, j) => o === question.options[j]),
+    );
+  }
+  async function encodeBinaryQuiz(item, photoMode) {
+    const w = new ByteWriter();
+    const v4 = item.schemaVersion === 4;
+    let avatarKind = 0,
+      animal = 0,
+      thumb = null;
+    const av = item.ownerAvatar;
+    if (typeof av === "string" && /^animal:[0-5]$/.test(av)) {
+      avatarKind = 1;
+      animal = Number(av.slice(-1));
+    } else if (photoMode === "thumb" && validPhoto(av)) {
+      thumb = await thumbEncode(av);
+      if (thumb && thumb.length === THUMB_BYTES) avatarKind = 2;
+    }
+    w.byte(1);
+    w.byte((v4 ? 1 : 0) | (avatarKind << 1) | (animal << 3));
+    writeId(w, item.id);
+    w.str(item.ownerName);
+    w.str(item.signature || "");
+    if (avatarKind === 2) w.bytes(thumb);
+    for (const question of item.questions) {
+      const answer = question.answer & 7;
+      if (v4) {
+        const idx = bankMatchV4(question);
+        if (idx >= 0) {
+          w.byte(answer);
+          continue;
+        }
+        w.byte(0x80 | answer | (question.type === "boolean" ? 0x40 : 0));
+        w.byte(Math.max(0, CATS.indexOf(question.category)));
+        w.str(question.prompt);
+        if (question.type !== "boolean") {
+          w.byte(question.options.length);
+          for (const o of question.options) w.str(o);
+        }
+      } else {
+        const idx = legacyMatch(question);
+        if (idx >= 0) {
+          w.byte(idx);
+          w.byte(answer);
+          continue;
+        }
+        w.byte(0x80);
+        w.byte(Math.max(0, CATS.indexOf(question.category)));
+        w.str(question.prompt);
+        for (const o of question.options) w.str(o);
+        w.byte(answer);
+      }
+    }
+    if (v4) w.str(item.bonus?.answer || "");
+    return w.done();
+  }
+  function readBinaryQuiz(r) {
+    if (r.byte() !== 1) throw Error();
+    const flags = r.byte(),
+      v4 = Boolean(flags & 1),
+      avatarKind = (flags >> 1) & 3,
+      animal = (flags >> 3) & 7;
+    const id = readId(r),
+      ownerName = r.str(),
+      signature = r.str();
+    let ownerAvatar = "";
+    if (avatarKind === 1) ownerAvatar = "animal:" + Math.min(5, animal);
+    else if (avatarKind === 2) ownerAvatar = thumbDecode(r.take(THUMB_BYTES));
+    const questions = [];
+    for (let i = 0; i < 10; i++) {
+      const head = r.byte();
+      if (v4) {
+        if (!(head & 0x80)) {
+          questions.push({ ...newQuestion(i), answer: head & 7 });
+          continue;
+        }
+        const type = head & 0x40 ? "boolean" : "choice",
+          category = CATS[r.byte()],
+          prompt = r.str();
+        let options;
+        if (type === "boolean") options = ["是", "否"];
+        else {
+          const n = r.byte();
+          if (n < 2 || n > 4) throw Error();
+          options = [];
+          for (let j = 0; j < n; j++) options.push(r.str());
+        }
+        questions.push({ type, category, prompt, options, answer: head & 7 });
+      } else if (!(head & 0x80)) {
+        if (!LEGACY_BANK[head]) throw Error();
+        questions.push({ ...legacyQ(head), answer: r.byte() & 7 });
+      } else {
+        const category = CATS[r.byte()],
+          prompt = r.str(),
+          options = [r.str(), r.str(), r.str(), r.str()],
+          answer = r.byte() & 7;
+        questions.push({ category, prompt, options, answer });
+      }
+    }
+    const item = v4
+      ? {
+          schemaVersion: 4,
+          id,
+          ownerName,
+          ownerAvatar,
+          signature,
+          questions,
+          bonus: { prompt: BONUS_PROMPT, answer: r.str() },
+        }
+      : { id, ownerName, ownerAvatar, signature, questions };
+    if (!validQuiz(item)) throw Error();
+    return item;
+  }
+  async function binaryLinkPayload(bytes) {
+    let z = null;
+    try {
+      z = await deflateBytes(bytes);
+    } catch {}
+    if (z && z.length + 1 < bytes.length) {
+      const out = new Uint8Array(z.length + 1);
+      out[0] = 1;
+      out.set(z, 1);
+      return out;
+    }
+    const out = new Uint8Array(bytes.length + 1);
+    out[0] = 0;
+    out.set(bytes, 1);
+    return out;
+  }
+  async function unbinaryLinkPayload(bytes) {
+    if (!bytes.length) throw Error();
+    return bytes[0] === 1 ? inflateBytes(bytes.slice(1)) : bytes.slice(1);
+  }
+  async function posterShareUrl(item) {
+    const mode = validPhoto(item.ownerAvatar) ? "thumb" : "plain";
+    const payload = await binaryLinkPayload(await encodeBinaryQuiz(item, mode));
+    return linkFor("#qy." + base32Encode(payload));
+  }
+  async function unpackBinaryQuiz(value) {
+    const bytes = await unbinaryLinkPayload(base32Decode(value));
+    return readBinaryQuiz(new ByteReader(bytes));
+  }
+  async function packResult(item, att) {
+    const w = new ByteWriter();
+    w.bytes(
+      await encodeBinaryQuiz(
+        item,
+        validPhoto(item.ownerAvatar) ? "thumb" : "plain",
+      ),
+    );
+    writeId(w, att.id);
+    w.str(att.nickname);
+    let kind = 0,
+      animal = 0;
+    if (typeof att.avatar === "string" && /^animal:[0-5]$/.test(att.avatar)) {
+      kind = 1;
+      animal = Number(att.avatar.slice(-1));
+    }
+    w.byte(kind | (animal << 1));
+    let bits = 0;
+    for (let i = 9; i >= 0; i--) bits = bits * 4 + (att.answers[i] & 3);
+    w.byte(Math.floor(bits / 65536) & 255);
+    w.byte(Math.floor(bits / 256) & 255);
+    w.byte(bits & 255);
+    w.str(normalizeText(att.bonusAnswer || "").slice(0, 80));
+    return linkFor("#yr=" + base32Encode(await binaryLinkPayload(w.done())));
+  }
+  async function unpackResult(value) {
+    const bytes = await unbinaryLinkPayload(base32Decode(value));
+    const r = new ByteReader(bytes);
+    const quiz = readBinaryQuiz(r);
+    const id = readId(r),
+      nickname = r.str(),
+      flags = r.byte(),
+      a0 = r.byte(),
+      a1 = r.byte(),
+      a2 = r.byte(),
+      bonusAnswer = r.str();
+    let bits = a0 * 65536 + a1 * 256 + a2;
+    const answers = [];
+    for (let i = 0; i < 10; i++) {
+      answers.push(bits & 3);
+      bits = Math.floor(bits / 4);
+    }
+    if (
+      !/^[\w-]{5,80}$/.test(id) ||
+      !nickname.trim() ||
+      nickname.length > 24 ||
+      answers.some((a, i) => a >= quiz.questions[i].options.length)
+    )
+      throw Error();
+    const baseScore = quiz.questions.reduce(
+        (sum, question, i) => sum + Number(question.answer === answers[i]),
+        0,
+      ),
+      bonus = normalizeText(bonusAnswer),
+      bonusCorrect = Boolean(
+        quiz.bonus && bonus && bonus === normalizeText(quiz.bonus.answer),
+      );
+    return {
+      quiz,
+      attempt: {
+        id,
+        nickname: nickname.trim(),
+        avatar: flags & 1 ? "animal:" + Math.min(5, (flags >> 1) & 7) : "",
+        answers,
+        baseScore,
+        bonusAnswer: bonus,
+        bonusCorrect,
+        score: bonusCorrect ? 10 : baseScore,
+        createdAt: Date.now(),
+        fromLink: true,
+      },
+    };
+  }
+  function preferStoredQuiz(item) {
+    const old = store.quizzes[item.id]?.quiz;
+    return old && validQuiz(old) ? old : item;
+  }
+  function mergeResult(att) {
+    const list = Array.isArray(store.attempts[q.id])
+      ? store.attempts[q.id]
+      : [];
+    let at = list.findIndex((a) => a.id === att.id);
+    if (at < 0)
+      at = list.findIndex(
+        (a) => normalizeText(a.nickname) === normalizeText(att.nickname),
+      );
+    if (at >= 0) {
+      const next = list.slice();
+      att.id = next[at].id;
+      att.createdAt = next[at].createdAt;
+      if (!att.avatar && next[at].avatar) att.avatar = next[at].avatar;
+      next[at] = att;
+      store.attempts[q.id] = next;
+    } else store.attempts[q.id] = [...list, att];
+    save();
+  }
   async function unpackHash(hash) {
     if (hash.startsWith("#quiz=")) return unpack(hash.slice(6));
     if (hash.startsWith("#qz=")) return unpackCompact(hash.slice(4));
+    if (/^#qy\./i.test(hash)) return unpackBinaryQuiz(hash.slice(4));
     throw Error();
   }
   function routeQuiz(item) {
@@ -1648,6 +2143,19 @@
       ? `正题猜中 ${baseScoreFor(item)} / 10 · 附加题${item.bonusCorrect ? "答对" : normalizeText(item.bonusAnswer) ? "未猜中" : "跳过"} · ${item.score * 10} 分`
       : `猜中 ${item.score} 题`;
   const latest = () => attempts().sort((a, b) => b.createdAt - a.createdAt)[0];
+  // The attempt made by the person currently using this browser for this quiz.
+  const hereMap = new Map();
+  function hereId() {
+    return hereMap.get(q?.id) || "";
+  }
+  function setHere(value) {
+    if (value) hereMap.set(q?.id, value);
+    else hereMap.delete(q?.id);
+  }
+  function attemptHere() {
+    const h = hereId();
+    return Boolean(h && attempts().some((a) => a.id === h));
+  }
   const tier = (s) => (s >= 9 ? 0 : s >= 7 ? 1 : s >= 5 ? 2 : s >= 3 ? 3 : 4),
     tiers = ["保送区", "稳过区", "擦线区", "补考区", "重修区"];
   function identity(answering = false) {
@@ -1708,7 +2216,9 @@
       Boolean(String(q?.ownerName || "").trim())
     );
   }
-  function ownerYou(text, name) {
+  // Friend-facing stems: the creator's name appears only at the start; later
+  // 你 / 我 that point to the creator become TA, quoted speech is untouched.
+  function creatorTA(text) {
     const src = String(text),
       open = { "“": "”", "「": "」", "『": "』", '"': '"', "'": "'" },
       stack = [];
@@ -1725,36 +2235,52 @@
         out += ch;
         continue;
       }
-      if (ch === "你" && !stack.length && src[i + 1] !== "们") {
-        out += name;
+      if (!stack.length && ch === "你" && src[i + 1] !== "们") {
+        out += "TA";
+        continue;
+      }
+      if (
+        !stack.length &&
+        ch === "我" &&
+        src[i + 1] !== "们" &&
+        !"自我忘唯敌".includes(src[i - 1] || "\u0000")
+      ) {
+        out += "TA";
         continue;
       }
       out += ch;
     }
     return out;
   }
+  function spaceTA(text) {
+    return String(text)
+      .replace(/([\u3400-\u9fff\uff0c\u3002\uff1f\uff01\u3001\uff1b\uff1a“”「」])TA/g, "$1 TA")
+      .replace(/TA([\u3400-\u9fff“「])/g, "TA $1")
+      .replace(/ {2,}/g, " ")
+      .replace(/([，。？！、；：”」]) (?=TA)/g, "$1");
+  }
+  function friendRest(text) {
+    let rest = String(text).trim();
+    if (rest === BONUS_PROMPT) return "用 4 个字来描述 TA";
+    if (/^我们/.test(rest)) return creatorTA(rest);
+    if (/^我/.test(rest)) rest = rest.slice(1);
+    else if (/^你们/.test(rest)) return creatorTA(rest);
+    else if (/^你的/.test(rest)) rest = rest.slice(1);
+    else if (/^你/.test(rest)) rest = rest.slice(1);
+    return spaceTA(creatorTA(rest)).trim();
+  }
   function friendStem(text, mode) {
     if (!friendFacing(mode)) return esc(text);
     const name = String(q.ownerName).trim();
-    const voiced =
-      String(text).trim() === BONUS_PROMPT
-        ? "用4个字描述自己"
-        : ownerYou(ownerVoice(text, mode), name).trim();
-    let rest = voiced;
-    if (rest.startsWith(name)) {
-      rest = rest.slice(name.length);
-      if (rest.startsWith("的")) rest = rest.slice(1);
-      rest = rest.trim();
-    }
-    if (!rest) rest = voiced;
-    return `<span class="owner-name">${esc(name)}</span> ${esc(rest)}`;
+    const rest = friendRest(text);
+    return `<span class="owner-name">${esc(name)}</span>${rest ? " " + esc(rest) : ""}`;
   }
   function choices(item, selected, mode) {
     const binary = item.type === "boolean",
       review = mode === "review";
     return `<div class="choices ${binary ? "boolean-choices" : ""}">${item.options
       .map((option, j) => {
-        const mark = `<span class="choice-letter" ${binary ? 'aria-hidden="true"' : ""}>${binary ? (j === 0 ? "✓" : "✕") : L[j]}</span><span class="choice-label">${esc(ownerVoice(option, mode))}</span>`;
+        const mark = `<span class="choice-letter" ${binary ? 'aria-hidden="true"' : ""}>${binary ? (j === 0 ? "✓" : "✕") : L[j]}</span><span class="choice-label">${esc(option)}</span>`;
         if (!review)
           return `<button class="choice ${selected === j ? "selected" : ""}" data-choice="${j}" aria-pressed="${selected === j}" ${mode === "preview" ? "disabled" : ""}>${mark}<span class="check" aria-hidden="true">${icon("check")}</span></button>`;
         const right = j === item.answer,
@@ -1789,13 +2315,13 @@
     return `${questionHead(mode)}<section class="question-paper bonus-paper" aria-labelledby="question-title">${(mode === "answer" || mode === "review" || mode === "preview") && q?.signature ? `<p class="friend-note"><b>给朋友的留言</b>${esc(q.signature)}</p>` : ""}
      <div class="question-top"><span class="category">附加题 · ${creating ? "必填" : preview ? "仅预览" : "选填"}</span><span id="bonus-status" aria-live="polite">${Array.from(normalizeText(value)).length} / 4 字</span></div>
      <h1 class="question-prompt" id="question-title">${friendStem(BONUS_PROMPT, mode)}</h1>
-     <label class="bonus-field"><span class="field-label">${creating ? "选一个，或自己写四个字" : "选一个，或写下你的四字答案"}</span><input class="input bonus-input" id="bonus-answer" value="${esc(value)}" maxlength="80" autocomplete="off" placeholder="刚好四个字" aria-label="${creating ? "我的四字描述" : "附加题答案"}" aria-describedby="bonus-status" ${preview ? "disabled" : ""}></label>
+     <label class="bonus-field"><span class="field-label">${creating ? "选一个，或自己写四个字" : "选一个，或写下四字答案"}</span><input class="input bonus-input" id="bonus-answer" value="${esc(value)}" maxlength="80" autocomplete="off" placeholder="刚好四个字" aria-label="${creating ? "我的四字描述" : "附加题答案"}" aria-describedby="bonus-status" ${preview ? "disabled" : ""}></label>
      <div class="preset-chips" aria-label="四字描述备选">${BONUS_PRESETS.map((preset, index) => `<button class="preset-chip ${normalizeText(value) === preset ? "selected" : ""}" data-bonus-preset="${index}" aria-pressed="${normalizeText(value) === preset}" ${preview ? "disabled" : ""}>${preset}</button>`).join("")}</div>
      ${!creating && !preview ? '<button class="tool-btn" data-action="skip-bonus">跳过附加题，直接交卷</button>' : ""}</section>
      ${questionActions(creating ? "封好卷子" : preview ? "结束预览" : "交卷看批改", preview ? "ready" : "next", creating ? !validBonusAnswer(value) : !preview && Boolean(normalizeText(value)) && !validBonusAnswer(value))}`;
   }
   function readyView() {
-    return `<div class="ready-view"><div class="ready-envelope" aria-hidden="true"><span class="envelope-back"></span><span class="envelope-paper">${avatar(q.ownerAvatar)}<b>${esc(q.ownerName)} 的卷子</b><small>${q.bonus ? "十 道 正 题 ＋ 附 加 题" : "共 十 道 题"}</small></span><span class="envelope-front"></span><span class="seal">${icon("check")}</span></div><h1>卷子封好，等人来猜。</h1><p class="owner-note">${esc(q.signature || "祝你期末不挂科，也祝你猜得懂我。")}</p>${primary("邀请朋友来猜", "share")}<button class="mini-link" data-action="ladder">查看天梯${icon("upRight")}</button></div>`;
+    return `<div class="ready-view"><div class="ready-envelope" aria-hidden="true"><span class="envelope-back"></span><span class="envelope-paper">${avatar(q.ownerAvatar)}<b class="envelope-name${Array.from(q.ownerName).length > 16 ? " xlong" : Array.from(q.ownerName).length > 8 ? " long" : ""}">${esc(q.ownerName)} 的卷子</b><small>${q.bonus ? "十 道 正 题 ＋ 附 加 题" : "共 十 道 题"}</small></span><span class="envelope-front"></span><span class="seal">${icon("check")}</span></div><h1>卷子封好，等人来猜。</h1><p class="owner-note">${esc(q.signature || "祝你期末不挂科，也祝你猜得懂我。")}</p>${primary("邀请朋友来猜", "share")}<button class="mini-link" data-action="ladder">查看天梯${icon("upRight")}</button></div>`;
   }
   function ladderView() {
     const rows = attempts(),
@@ -1805,11 +2331,11 @@
       .map((name, i) => {
         const members = rows.filter((x) => tier(x.score) === i),
           member = members.find((x) => x.id === last?.id) || members[0];
-        return `<div class="tier ${member && member.id === last?.id ? "my-tier" : ""}"><span class="tier-label">${name}<small>${["90—100", "70—80", "50—60", "30—40", "0—20"][i]} 分</small></span>${member ? `<span class="tier-place">${avatar(member.avatar)}<strong>${esc(member.nickname)}</strong><small>${member.score * 10}分</small>${member.id === last?.id ? '<b class="me-mark">你</b>' : ""}</span>${members.length > 1 ? `<button class="tool-btn" data-tier="${i}" aria-label="查看${name}全部记录">+${members.length - 1}</button>` : ""}` : '<span class="tier-empty">待入座</span>'}</div>`;
+        return `<div class="tier ${member && member.id === last?.id ? "my-tier" : ""}"><span class="tier-label">${name}<small>${["90—100", "70—80", "50—60", "30—40", "0—20"][i]} 分</small></span>${member ? `<span class="tier-place">${avatar(member.avatar)}<strong>${esc(member.nickname)}</strong><small>${member.score * 10}分</small>${member.id === last?.id && attemptHere() ? '<b class="me-mark">你</b>' : ""}</span>${members.length > 1 ? `<button class="tool-btn" data-tier="${i}" aria-label="查看${name}全部记录">+${members.length - 1}</button>` : ""}` : '<span class="tier-empty">待入座</span>'}</div>`;
       })
       .join(
         "",
-      )}</div><div class="post-actions">${quizIsMine() ? `${primary("邀请朋友来猜", "share")}<button class="mini-link" data-action="ready">返回我的卷子</button>` : last ? `${primary("我也要出题", "new-quiz")}<div class="two-buttons"><button class="secondary" data-action="result">我的答卷</button><button class="secondary" data-action="share">${icon("share")}分享卷子</button></div><button class="tool-btn" data-action="retry">再猜一次</button>` : primary("去答题", "start-answer")}</div>`;
+      )}</div><div class="post-actions">${quizIsMine() ? `${primary("邀请朋友来猜", "share")}<button class="mini-link" data-action="ready">返回我的卷子</button>` : last ? `${primary("我也要出题", "new-quiz")}<div class="two-buttons"><button class="secondary" data-action="result">${attemptHere() ? "我的答卷" : "最近答卷"}</button><button class="secondary" data-action="share">${icon("share")}分享卷子</button></div><button class="tool-btn" data-action="retry">再猜一次</button><button class="secondary" data-action="other-person">换个人答题</button>` : primary("去答题", "start-answer")}</div>`;
   }
   function resultView() {
     const score = attempt.score,
@@ -1835,7 +2361,7 @@
        })
        .join("")}</nav>
      ${q.bonus ? `<button class="bonus-result" data-review="10">附加题<strong>${attempt.bonusCorrect ? "答对 · 最终满分" : normalizeText(attempt.bonusAnswer) ? "未猜中" : "已跳过"}</strong>${icon("right")}</button>` : ""}
-     </section><div class="post-actions">${primary("回天梯看位置", "ladder")}<p class="status-line">${tiers[tier(score)]} · 第 ${rank} 名</p></div>`;
+     </section><div class="post-actions">${primary("回天梯看位置", "ladder")}${quizIsMine() ? "" : `<button class="secondary" data-action="send-result">${icon("share")}把成绩发给出题人</button>`}<p class="status-line">${tiers[tier(score)]} · 第 ${rank} 名</p></div>`;
   }
   function reviewView() {
     const i = state.index,
@@ -1843,7 +2369,7 @@
       item = bonus ? q.bonus : q.questions[i],
       chosen = bonus ? normalizeText(attempt.bonusAnswer) : attempt.answers[i],
       correct = bonus ? attempt.bonusCorrect : chosen === item.answer;
-    return `${questionHead("review")}<section class="question-paper">${q?.signature ? `<p class="friend-note"><b>给朋友的留言</b>${esc(q.signature)}</p>` : ""}<div class="question-top"><span class="category">${bonus ? "附加题" : esc(item.category)}</span><span class="review-correct ${correct ? "" : "miss"}">${icon(correct ? "check" : "close")}${correct ? "猜中了" : bonus && !chosen ? "已跳过" : "没猜中"}</span></div>
+    return `${questionHead("review")}<section class="question-paper">${q?.signature ? `<p class="friend-note"><b>给朋友的留言</b>${esc(q.signature)}</p>` : ""}<div class="question-top"><span class="category">${bonus ? "附加题" : (() => { const t = item.type === "boolean" ? "判断题" : "选择题"; return item.category && item.category !== t ? t + " · " + esc(item.category) : t; })()}</span><span class="review-correct ${correct ? "" : "miss"}">${icon(correct ? "check" : "close")}${correct ? "猜中了" : bonus && !chosen ? "已跳过" : "没猜中"}</span></div>
      <h1 class="question-prompt">${friendStem(item.prompt, "review")}</h1>
      ${bonus ? `<p class="bonus-review-answer">你猜的 <strong>${esc(chosen || "已跳过")}</strong></p><p class="bonus-review-answer">TA 会选 <strong>${esc(item.answer)}</strong></p>` : choices(item, chosen, "review")}</section>
      ${bonus ? `<p class="review-caption">正题猜中 ${baseScoreFor(attempt)} / 10，${correct ? "附加题答对，最终 100 分。" : "保留正题分数。"}</p>` : ""}
@@ -1888,7 +2414,7 @@
        <div class="demo-options">${["一罐好梦", "一份勇气", "一小时幸运", "一张传送票"].map((text, i) => `<span class="demo-option ${i === 3 ? "selected" : ""}"><b>${L[i]}</b>${text}</span>`).join("")}</div>
        <div class="demo-caption">我选好了。<strong>换你来猜 ${icon("check")}</strong></div></section>
      <p class="tiny-flow">你出题 ${icon("right")} 朋友猜 ${icon("right")} 看默契</p>
-     <div class="home-actions">${draftIsSealed() ? primary("查看我的卷子", "begin") : primary(started ? "继续出题" : "出一份卷子", "begin")}<button class="secondary" data-action="import">接朋友的卷子${icon("upRight")}</button></div>`;
+     <div class="home-actions">${draftIsSealed() || homeShowsSealed() ? primary("查看我的卷子", "begin") : primary(started ? "继续出题" : "出一份卷子", "begin")}<button class="secondary" data-action="import">接朋友的卷子${icon("upRight")}</button></div>`;
   }
   function render() {
     const page = state.page;
@@ -2006,7 +2532,11 @@
     if (new TextEncoder().encode(value).length > 2300)
       throw Error("这份卷子内容较长，超过海报二维码容量。完整链接仍可复制。");
     const code = qrcode(0, "L");
-    code.addData(value);
+    const dense = /^(.*#)(qy\.[A-Z2-7]+)$/.exec(value);
+    if (dense) {
+      code.addData(dense[1], "Byte");
+      code.addData(dense[2].toUpperCase().replace("qy.", "QY."), "Alphanumeric");
+    } else code.addData(value);
     try {
       code.make();
     } catch {
@@ -2174,22 +2704,7 @@
       url = await compactShareUrl(item);
     } catch {}
     try {
-      posterUrl = await compactShareUrl(item, false);
-      if (validPhoto(item.ownerAvatar)) {
-        let tinyUrl = "";
-        try {
-          tinyUrl = await compactShareUrl(item, "tiny");
-        } catch {}
-        const plainModules = posterCode(posterUrl).getModuleCount();
-        const tinyModules = tinyUrl ? posterCode(tinyUrl).getModuleCount() : 999;
-        if (tinyUrl && tinyModules <= plainModules) {
-          posterUrl = tinyUrl;
-          posterAvatarNote = "";
-        } else {
-          posterAvatarNote =
-            "海报二维码为了方便识别不带上传的头像；复制的卷子链接带头像。";
-        }
-      }
+      posterUrl = await posterShareUrl(item);
     } catch {
       posterUrl = url;
     }
@@ -2301,6 +2816,7 @@
     attempt = null;
     remember(q, true);
     draft.sealedId = q.id;
+    store.lastSealedId = q.id;
     saveDraft();
     routeQuiz(q);
     go("ready");
@@ -2316,12 +2832,49 @@
     routeQuiz(q);
     go("ready");
   }
+  function sealedAnchorId() {
+    if (draft.sealedId && store.quizzes[draft.sealedId]?.mine === true)
+      return draft.sealedId;
+    if (
+      typeof store.lastSealedId === "string" &&
+      store.quizzes[store.lastSealedId]?.mine === true
+    )
+      return store.lastSealedId;
+    const mine = Object.values(store.quizzes)
+      .filter((x) => x?.mine === true && validQuiz(x.quiz))
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+    return mine ? mine.quiz.id : "";
+  }
+  function draftInProgress() {
+    return (
+      draft.questions.some((x) => x.answer >= 0) ||
+      (draft.step || 0) > 0 ||
+      Boolean(normalizeText(draft.bonus.answer))
+    );
+  }
+  function homeShowsSealed() {
+    return Boolean(sealedAnchorId()) && !draftInProgress();
+  }
+  function openSealedAnchor() {
+    const anchor = sealedAnchorId();
+    if (!anchor) return false;
+    q = store.quizzes[anchor].quiz;
+    attempt = latest();
+    routeQuiz(q);
+    go("ready");
+    return true;
+  }
   function startFreshDraft() {
-    const name = draft.ownerName,
-      av = draft.ownerAvatar;
+    const anchor = sealedAnchorId();
+    const source = anchor ? store.quizzes[anchor].quiz : null;
+    const name = source ? source.ownerName : draft.ownerName,
+      av = source ? source.ownerAvatar : draft.ownerAvatar,
+      sig = source ? source.signature : draft.signature;
+    if (anchor) store.lastSealedId = anchor;
     draft = newDraft();
-    draft.ownerName = name;
-    draft.ownerAvatar = av;
+    draft.ownerName = name || "";
+    draft.ownerAvatar = validAvatar(av) ? av : "";
+    draft.signature = String(sig || "").slice(0, 64);
     saveDraft();
   }
   function finishAnswer() {
@@ -2371,6 +2924,7 @@
         .slice(-200);
     }
     store.profile = { nickname: attempt.nickname, avatar: attempt.avatar };
+    setHere(attempt.id);
     delete store.answerDrafts[q.id];
     remember(q);
     go("result");
@@ -2429,6 +2983,7 @@
           openSealedDraft();
           break;
         }
+        if (homeShowsSealed() && openSealedAnchor()) break;
         go("identity");
         break;
       case "fresh":
@@ -2440,6 +2995,10 @@
         break;
       case "new-quiz": {
         clearRoute();
+        {
+          const anchor = sealedAnchorId();
+          if (anchor) store.lastSealedId = anchor;
+        }
         draft = newDraft();
         const nick = String(
           store.profile?.nickname ||
@@ -2615,6 +3174,45 @@
         attempt = attempt || latest();
         go("result");
         break;
+      case "other-person": {
+        if (quizIsMine()) {
+          go("ready");
+          break;
+        }
+        delete store.answerDrafts[q.id];
+        setHere("");
+        save();
+        prepareAnswer();
+        answerDraft.nickname = "";
+        answerDraft.avatar = "";
+        answerDraft.answers = Array(10).fill(-1);
+        answerDraft.bonusAnswer = "";
+        answerDraft.step = 0;
+        delete answerDraft.retryOf;
+        answerDraft.freshPerson = true;
+        saveAnswer();
+        go("answer-identity", { index: 0 });
+        break;
+      }
+      case "send-result": {
+        const att = attempt || latest();
+        if (!att) break;
+        try {
+          const url = await packResult(q, att);
+          try {
+            await navigator.clipboard.writeText(url);
+            toast("成绩链接已复制，发给对方就能放上天梯");
+          } catch {
+            sheet(
+              "把成绩发给出题人",
+              `<textarea class="link-field" id="result-link" readonly aria-label="成绩链接">${esc(url)}</textarea><p class="sheet-note">长按上面的链接复制，发给对方。</p>`,
+            );
+          }
+        } catch {
+          toast("成绩链接生成失败");
+        }
+        break;
+      }
       case "retry": {
         if (quizIsMine()) {
           go("ready");
@@ -2661,8 +3259,8 @@
         break;
       case "info":
         sheet(
-          "关于与分享",
-          `<div class="privacy-grid"><div class="privacy-tile"><b>免登录</b>无需账号<br>没有外部追踪脚本</div><div class="privacy-tile"><b>朋友间玩</b>链接包含答案数据<br>请勿填写敏感信息</div><div class="privacy-tile"><b>只送祝福</b>分数只代表猜中几题<br>不预测考试成绩</div></div><p class="sheet-note">统一榜单、可信计分和内容审核需要后端服务。</p>`,
+          "榜单说明",
+          `<div class="privacy-grid"><div class="privacy-tile"><b>免登录</b>无需账号<br>没有外部追踪脚本</div><div class="privacy-tile"><b>朋友间玩</b>链接包含答案数据<br>请勿填写敏感信息</div><div class="privacy-tile"><b>只送祝福</b>分数只代表猜中几题<br>不预测考试成绩</div></div><p class="sheet-note">不挂科天梯按分数分区：保送区 90—100 分，稳过区 70—80 分，擦线区 50—60 分，补考区 30—40 分，重修区 0—20 分。正题每猜中一题得 10 分，附加题猜中直接 100 分。同一人再猜一次只更新原来的位置。天梯记录的是在当前浏览器里答过这份卷子的成绩；朋友在别的浏览器答完后，点成绩单上的「把成绩发给出题人」，把成绩链接发出去，出题人打开就能把这份成绩放上天梯。每份天梯各自记录，没有统一的全网榜单。</p>`,
         );
         break;
       case "close-sheet":
@@ -2937,6 +3535,18 @@
       try {
         const value = $("#friend-url").value.trim(),
           hash = value.startsWith("#") ? value : new URL(value).hash;
+        if (/^#yr=/i.test(hash)) {
+          const result = await unpackResult(hash.slice(4));
+          q = preferStoredQuiz(result.quiz);
+          remember(q);
+          mergeResult(result.attempt);
+          attempt = latest();
+          closeSheet();
+          history.replaceState(null, "", location.pathname + hash);
+          go("ladder");
+          toast("已收到一份朋友的成绩，放进天梯了");
+          return;
+        }
         q = await unpackHash(hash);
         remember(q);
         attempt = latest();
@@ -3059,6 +3669,22 @@
   function sitePathOk(pathname) {
     return pathname === "/donggechuizi/" || pathname === "/donggechuizi" || pathname === "/donggechuizi/index.html";
   }
+  // The ownership answer is only trusted when it echoes a nonce that this tab
+  // created right before redirecting to the other site. A forged ?oc=1&own=1
+  // has no matching nonce, so it is ignored.
+  const OC_KEY = "donggechuizi.oc.nonce";
+  function newOcNonce() {
+    const bytes = crypto.getRandomValues(new Uint8Array(12));
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  function takeOcNonce() {
+    let value = "";
+    try {
+      value = sessionStorage.getItem(OC_KEY) || "";
+      sessionStorage.removeItem(OC_KEY);
+    } catch {}
+    return value;
+  }
   // Ask the other site, in this same browser, whether this quiz was created there.
   async function ownerCheckRedirect(item, hash) {
     const sibling = siblingOrigin();
@@ -3066,15 +3692,23 @@
     if (store.quizzes[item.id]?.mine === true) return false;
     const params = new URLSearchParams(location.search);
     if (params.get("oc") === "1") {
-      if (params.get("own") === "1") remember(item, true);
+      const expected = takeOcNonce();
+      const genuine = Boolean(expected) && params.get("n") === expected;
+      if (genuine && params.get("own") === "1") remember(item, true);
       history.replaceState(null, "", location.pathname + hash);
       return false;
     }
     const back = location.origin + location.pathname;
+    const nonce = newOcNonce();
+    try {
+      sessionStorage.setItem(OC_KEY, nonce);
+    } catch {}
     location.replace(
       sibling +
         "/donggechuizi/?oc=check&id=" +
         encodeURIComponent(item.id) +
+        "&n=" +
+        nonce +
         "&back=" +
         encodeURIComponent(back) +
         hash,
@@ -3106,23 +3740,67 @@
         own = store.quizzes[item.id]?.mine === true;
       } catch {}
     }
+    const nonce = params.get("n") || "";
     location.replace(
-      target + "?oc=1&own=" + (own ? "1" : "0") + location.hash,
+      target +
+        "?oc=1&own=" +
+        (own ? "1" : "0") +
+        (/^[0-9a-f]{24}$/.test(nonce) ? "&n=" + nonce : "") +
+        location.hash,
     );
     return true;
   }
   let routeRevision = 0;
+  function normalizedHash() {
+    let hash = location.hash || "";
+    if (/%[0-9a-f]{2}/i.test(hash)) {
+      try {
+        hash = decodeURIComponent(hash);
+      } catch {}
+    }
+    return hash;
+  }
   async function openRoute() {
     const revision = ++routeRevision,
-      hash = location.hash;
+      hash = normalizedHash();
     if (await answerOwnerCheck()) return;
-    if (!hash) {
+    if (!hash || hash === "#") {
       go("home");
       return;
     }
-    try {
-      const item = await unpackHash(hash);
+    if (/^#yr=/i.test(hash)) {
+      try {
+        const result = await unpackResult(hash.slice(4));
+        if (revision !== routeRevision) return;
+        q = preferStoredQuiz(result.quiz);
+        remember(q);
+        mergeResult(result.attempt);
+        attempt = latest();
+        go("ladder");
+        toast("已收到一份朋友的成绩，放进天梯了");
+      } catch {
+        if (revision !== routeRevision) return;
+        go("home");
+        toast("成绩链接不完整，请让朋友重新复制");
+      }
+      return;
+    }
+    let item = null;
+    for (let tries = 0; tries < 3 && !item; tries++) {
+      try {
+        item = await unpackHash(hash);
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
       if (revision !== routeRevision) return;
+    }
+    if (!item) {
+      // Keep the hash in the address so a reload can try again.
+      go("home");
+      toast("卷子链接不完整或浏览器不支持，请使用完整链接");
+      return;
+    }
+    try {
       if (await ownerCheckRedirect(item, hash)) return;
       q = item;
       remember(q);
@@ -3130,7 +3808,6 @@
       go("ladder");
     } catch {
       if (revision !== routeRevision) return;
-      clearRoute();
       go("home");
       toast("卷子链接不完整或浏览器不支持，请使用完整链接");
     }

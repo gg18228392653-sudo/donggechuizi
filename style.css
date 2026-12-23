@@ -352,3 +352,8 @@ textarea { resize: vertical; min-height: 6em; }
 .friend-note b{display:block;margin-bottom:2px;font-size:.8125rem;color:var(--primary,#78539b)}
 
 .question-prompt .owner-name { color: var(--accent); }
+
+.envelope-paper .envelope-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; line-height: 1.2; overflow-wrap: anywhere; word-break: break-all; }
+.envelope-paper .envelope-name.long { font-size: 0.875rem; }
+.envelope-paper .envelope-name.xlong { font-size: 0.75rem; }
+.post-actions .secondary[data-action="other-person"], .post-actions .secondary[data-action="send-result"] { width: 100%; }
