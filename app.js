@@ -316,13 +316,15 @@
     const fit=(value,maxWidth,size,weight=400)=>{ctx.font=`${weight} ${size}px "Quiz Sans SC", sans-serif`;let chars=Array.from(String(value));if(ctx.measureText(chars.join('')).width<=maxWidth)return chars.join('');while(chars.length&&ctx.measureText(chars.join('')+'…').width>maxWidth)chars.pop();return chars.join('')+'…';};
     // Match the original HTML's rotated exam without changing the poster layout.
     ctx.save();ctx.translate(74+609/2,527.296875+760/2);ctx.rotate(-1.5*Math.PI/180);ctx.translate(-609/2,-760/2);
-    const portrait=await loadPosterImage(avatarSource(item.ownerAvatar));ctx.save();ctx.beginPath();ctx.arc(78,140,21,0,Math.PI*2);ctx.clip();ctx.drawImage(portrait,57,119,42,42);ctx.restore();
-    text('出题人',112,146,16);text(fit(item.ownerName,209,16,700),167,146,16,700);ctx.restore();
-    // poster-layout.json specifies a 144-unit square in the lower-right frame.
+      const portrait=await loadPosterImage(avatarSource(item.ownerAvatar));ctx.save();ctx.beginPath();ctx.arc(89,151,38,0,Math.PI*2);ctx.clip();ctx.drawImage(portrait,51,113,76,76);ctx.restore();
+      text('出题人',131,158,16);text(fit(item.ownerName,222,24,700),182,162,24,700);
+      text(fit('答题人　朋友的你',145,16,500),435,158,16,500);
+     text('签名',57,229,14,700,'#596662');text(fit(item.signature||'猜我会选什么，顺便祝你不挂科。',452,14,400),99,229,14,400,'#596662');ctx.restore();
+    // A 210-unit square leaves room for four quiet modules and an extra 8-unit white border.
     // Draw each QR module and its four-module quiet zone at integer output pixels.
-    const x=866,y=1696,side=144,cells=code.getModuleCount(),cellSize=Math.floor(side*2/(cells+8)),qrSize=(cells+8)*cellSize,qr=document.createElement('canvas');qr.width=qr.height=qrSize;
+    const x=792,y=1646,side=210,quietZoneModules=4,cells=code.getModuleCount(),cellSize=Math.floor(side*2/(cells+quietZoneModules*2)),qrSize=(cells+quietZoneModules*2)*cellSize,qr=document.createElement('canvas');qr.width=qr.height=qrSize;
     const qc=qr.getContext('2d');qc.fillStyle='#ffffff';qc.fillRect(0,0,qrSize,qrSize);qc.fillStyle='#1d3047';for(let row=0;row<cells;row++)for(let col=0;col<cells;col++)if(code.isDark(row,col))qc.fillRect((col+4)*cellSize,(row+4)*cellSize,cellSize,cellSize);
-    ctx.fillStyle='#ffffff';ctx.fillRect(x,y,side,side);
+     const extraWhiteBorder=8;ctx.fillStyle='#ffffff';ctx.fillRect(x-extraWhiteBorder,y-extraWhiteBorder,side+extraWhiteBorder*2,side+extraWhiteBorder*2);
     const inset=Math.floor((side*2-qrSize)/2)/2;
     ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(qr,x+inset,y+inset,qrSize/2,qrSize/2);ctx.restore();
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('浏览器无法导出海报图片，请复制链接');return {blob,modules:cells};
