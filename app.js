@@ -320,13 +320,10 @@
       text('出题人',131,158,16);text(fit(item.ownerName,222,24,700),182,162,24,700);
       text(fit('答题人　朋友的你',145,16,500),435,158,16,500);
      text('签名',57,229,14,700,'#596662');text(fit(item.signature||'猜我会选什么，顺便祝你不挂科。',452,14,400),99,229,14,400,'#596662');ctx.restore();
-    // A 210-unit square leaves room for four quiet modules and an extra 8-unit white border.
-    // Draw each QR module and its four-module quiet zone at integer output pixels.
-    const x=792,y=1646,side=210,quietZoneModules=4,cells=code.getModuleCount(),cellSize=Math.floor(side*2/(cells+quietZoneModules*2)),qrSize=(cells+quietZoneModules*2)*cellSize,qr=document.createElement('canvas');qr.width=qr.height=qrSize;
-    const qc=qr.getContext('2d');qc.fillStyle='#ffffff';qc.fillRect(0,0,qrSize,qrSize);qc.fillStyle='#1d3047';for(let row=0;row<cells;row++)for(let col=0;col<cells;col++)if(code.isDark(row,col))qc.fillRect((col+4)*cellSize,(row+4)*cellSize,cellSize,cellSize);
-     const extraWhiteBorder=8;ctx.fillStyle='#ffffff';ctx.fillRect(x-extraWhiteBorder,y-extraWhiteBorder,side+extraWhiteBorder*2,side+extraWhiteBorder*2);
-    const inset=Math.floor((side*2-qrSize)/2)/2;
-    ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(qr,x+inset,y+inset,qrSize/2,qrSize/2);ctx.restore();
+    // Fill the template frame's inner square. No quiet-zone padding and no extra white border.
+    const x=784,y=1638,side=226,cells=code.getModuleCount(),cellSize=Math.max(1,Math.floor(side*2/cells)),qrSize=cells*cellSize,qr=document.createElement('canvas');qr.width=qr.height=qrSize;
+    const qc=qr.getContext('2d');qc.fillStyle='#ffffff';qc.fillRect(0,0,qrSize,qrSize);qc.fillStyle='#1d3047';for(let row=0;row<cells;row++)for(let col=0;col<cells;col++)if(code.isDark(row,col))qc.fillRect(col*cellSize,row*cellSize,cellSize,cellSize);
+    ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(qr,x,y,side,side);ctx.restore();
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('浏览器无法导出海报图片，请复制链接');return {blob,modules:cells};
   }
   function shareAddressNote(){if(!/^https?:$/.test(location.protocol))return '当前是单文件预览。二维码只含卷子编码，可复制到同版网页的“接过朋友的卷子”中打开。要让朋友扫码直达，请先将网页发布到公网，再重新生成海报。';if(localPreviewHost(location.hostname))return '当前是本机或局域网预览。朋友的设备可能无法访问此地址。发布到公网后，请重新生成海报。';return '';}
