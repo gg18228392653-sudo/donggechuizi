@@ -1104,6 +1104,7 @@
         ? Math.max(0, Math.min(10, saved.step))
         : 0;
     }
+    draft.freshOpen = saved.freshOpen === true && !draft.sealedId;
     // Only the unpublished draft migrates. Archived quizzes and attempts remain untouched.
     store.draft = structuredClone(draft);
     try {
@@ -1222,13 +1223,15 @@
            mark = preview
              ? ""
              : review
-               ? (
-                   i === 10
-                     ? attempt.bonusCorrect
-                     : attempt.answers[i] === q.questions[i].answer
-                 )
-                 ? "猜中"
-                 : "未猜中"
+               ? i === 10
+                 ? attempt.bonusCorrect
+                   ? "答对"
+                   : normalizeText(attempt.bonusAnswer)
+                     ? "未猜中"
+                     : "已跳过"
+                 : attempt.answers[i] === q.questions[i].answer
+                   ? "猜中"
+                   : "未猜中"
                : filled
                  ? "已选"
                  : "未完成";
@@ -1453,19 +1456,6 @@
           : validPhoto(item.ownerAvatar)
             ? ""
             : item.ownerAvatar;
-    if (includePhoto === true && validPhoto(photo)) {
-      const image = new Image();
-      image.src = photo;
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = 32;
-      canvas.height = 32;
-      const context = canvas.getContext("2d");
-      context.fillStyle = "#fffaf7";
-      context.fillRect(0, 0, 32, 32);
-      context.drawImage(image, 0, 0, 32, 32);
-      photo = canvas.toDataURL("image/jpeg", 0.45);
-    }
     return item.schemaVersion === 4
       ? [
           4,
@@ -1598,7 +1588,9 @@
     return out;
   }
   function base32Decode(text) {
-    const clean = String(text).toUpperCase().replace(/[^A-Z2-7]/g, "");
+    const clean = String(text)
+      .toUpperCase()
+      .replace(/[^A-Z2-7]/g, "");
     let bits = 0,
       value = 0;
     const out = [];
@@ -1673,8 +1665,7 @@
     if (uuidRe.test(value)) {
       w.byte(0);
       const hex = value.replace(/-/g, "");
-      for (let i = 0; i < 32; i += 2)
-        w.byte(parseInt(hex.slice(i, i + 2), 16));
+      for (let i = 0; i < 32; i += 2) w.byte(parseInt(hex.slice(i, i + 2), 16));
     } else {
       w.byte(1);
       w.str(value);
@@ -1702,10 +1693,18 @@
     throw Error();
   }
   // 16x16 thumbnail, 8-colour palette, 3 bits per pixel = 120 bytes.
+  // Newer poster links use a 24x24 thumbnail (avatar kind 3); kind 2 stays 16x16 for old links.
+  const BIG_PX = 24,
+    BIG_COLORS = 8,
+    BIG_BYTES = BIG_COLORS * 3 + Math.ceil((BIG_PX * BIG_PX * 3) / 8);
   const THUMB_PX = 16,
     THUMB_COLORS = 8,
     THUMB_BYTES = THUMB_COLORS * 3 + Math.ceil((THUMB_PX * THUMB_PX * 3) / 8);
   async function thumbEncode(photo) {
+    return paletteEncode(photo, THUMB_PX, THUMB_COLORS);
+  }
+  async function paletteEncode(photo, THUMB_PX, THUMB_COLORS) {
+    const bits = Math.log2(THUMB_COLORS);
     try {
       const image = new Image();
       image.src = photo;
@@ -1785,8 +1784,8 @@
       let acc = 0,
         nb = 0;
       for (const v of index) {
-        acc = (acc << 3) | v;
-        nb += 3;
+        acc = (acc << bits) | v;
+        nb += bits;
         while (nb >= 8) {
           out.push((acc >>> (nb - 8)) & 255);
           nb -= 8;
@@ -1799,6 +1798,10 @@
     }
   }
   function thumbDecode(bytes) {
+    return paletteDecode(bytes, THUMB_PX, THUMB_COLORS, THUMB_BYTES);
+  }
+  function paletteDecode(bytes, THUMB_PX, THUMB_COLORS, THUMB_BYTES) {
+    const bits = Math.log2(THUMB_COLORS);
     const palBytes = THUMB_COLORS * 3;
     if (bytes.length < THUMB_BYTES) throw Error();
     const canvas = document.createElement("canvas");
@@ -1811,7 +1814,7 @@
         at = palBytes + (bit >> 3),
         shift = bit & 7;
       const v = ((bytes[at] ?? 0) << 8) | (bytes[at + 1] ?? 0);
-      const idx = (v >>> (16 - shift - 3)) & 7;
+      const idx = (v >>> (16 - shift - bits)) & ((1 << bits) - 1);
       img.data[i * 4] = bytes[idx * 3];
       img.data[i * 4 + 1] = bytes[idx * 3 + 1];
       img.data[i * 4 + 2] = bytes[idx * 3 + 2];
@@ -1850,15 +1853,19 @@
       avatarKind = 1;
       animal = Number(av.slice(-1));
     } else if (photoMode === "thumb" && validPhoto(av)) {
-      thumb = await thumbEncode(av);
-      if (thumb && thumb.length === THUMB_BYTES) avatarKind = 2;
+      thumb = await paletteEncode(av, BIG_PX, BIG_COLORS);
+      if (thumb && thumb.length === BIG_BYTES) avatarKind = 3;
+      else {
+        thumb = await thumbEncode(av);
+        if (thumb && thumb.length === THUMB_BYTES) avatarKind = 2;
+      }
     }
     w.byte(1);
     w.byte((v4 ? 1 : 0) | (avatarKind << 1) | (animal << 3));
     writeId(w, item.id);
     w.str(item.ownerName);
     w.str(item.signature || "");
-    if (avatarKind === 2) w.bytes(thumb);
+    if (avatarKind === 2 || avatarKind === 3) w.bytes(thumb);
     for (const question of item.questions) {
       const answer = question.answer & 7;
       if (v4) {
@@ -1903,6 +1910,8 @@
     let ownerAvatar = "";
     if (avatarKind === 1) ownerAvatar = "animal:" + Math.min(5, animal);
     else if (avatarKind === 2) ownerAvatar = thumbDecode(r.take(THUMB_BYTES));
+    else if (avatarKind === 3)
+      ownerAvatar = paletteDecode(r.take(BIG_BYTES), BIG_PX, BIG_COLORS, BIG_BYTES);
     const questions = [];
     for (let i = 0; i < 10; i++) {
       const head = r.byte();
@@ -2146,11 +2155,64 @@
   // The attempt made by the person currently using this browser for this quiz.
   const hereMap = new Map();
   function hereId() {
-    return hereMap.get(q?.id) || "";
+    const saved = store.here && q?.id ? store.here[q.id] : "";
+    return (typeof saved === "string" && saved) || hereMap.get(q?.id) || "";
   }
   function setHere(value) {
-    if (value) hereMap.set(q?.id, value);
-    else hereMap.delete(q?.id);
+    if (!store.here || typeof store.here !== "object") store.here = {};
+    if (value) {
+      hereMap.set(q?.id, value);
+      if (q?.id) store.here[q.id] = value;
+    } else {
+      hereMap.delete(q?.id);
+      if (q?.id) delete store.here[q.id];
+    }
+    save();
+  }
+  function answerInProgress() {
+    const d = q?.id ? store.answerDrafts[q.id] : null;
+    if (!d || typeof d !== "object") return false;
+    return (
+      (Array.isArray(d.answers) && d.answers.some((a) => Number.isInteger(a) && a >= 0)) ||
+      Boolean(normalizeText(d.bonusAnswer || "")) ||
+      (Number.isInteger(d.step) && d.step > 0)
+    );
+  }
+  function resumeAnswer() {
+    prepareAnswer();
+    go(answerDraft.nickname.trim() ? "answer" : "answer-identity", {
+      index: answerDraft.step || 0,
+    });
+  }
+  function whoRetries() {
+    const list = attempts();
+    sheet(
+      "这次是谁来猜？",
+      `<p class="sheet-note">选一下这次答题的人，成绩会记在这个人名下。第一次来的朋友请选“我是新来的”。</p><div class="option-preset-list">${list
+        .map(
+          (a) =>
+            `<button class="bank-item" data-retry-as="${esc(a.id)}">${avatar(a.avatar)}<span>${esc(a.nickname)}</span>${icon("right")}</button>`,
+        )
+        .join("")}<button class="bank-item" data-retry-as="new"><span>我是新来的</span>${icon("right")}</button></div>`,
+    );
+  }
+  function startRetry(id) {
+    const prev = attempts().find((a) => a.id === id);
+    delete store.answerDrafts[q.id];
+    prepareAnswer();
+    if (prev) {
+      answerDraft.retryOf = prev.id;
+      answerDraft.nickname = prev.nickname;
+      answerDraft.avatar = validAvatar(prev.avatar) ? prev.avatar : "";
+      setHere(prev.id);
+    } else {
+      answerDraft.nickname = "";
+      answerDraft.avatar = "";
+      answerDraft.freshPerson = true;
+      setHere("");
+    }
+    saveAnswer();
+    go(prev ? "answer" : "answer-identity", { index: 0 });
   }
   function attemptHere() {
     const h = hereId();
@@ -2254,7 +2316,10 @@
   }
   function spaceTA(text) {
     return String(text)
-      .replace(/([\u3400-\u9fff\uff0c\u3002\uff1f\uff01\u3001\uff1b\uff1a“”「」])TA/g, "$1 TA")
+      .replace(
+        /([\u3400-\u9fff\uff0c\u3002\uff1f\uff01\u3001\uff1b\uff1a“”「」])TA/g,
+        "$1 TA",
+      )
       .replace(/TA([\u3400-\u9fff“「])/g, "TA $1")
       .replace(/ {2,}/g, " ")
       .replace(/([，。？！、；：”」]) (?=TA)/g, "$1");
@@ -2273,7 +2338,9 @@
     if (!friendFacing(mode)) return esc(text);
     const name = String(q.ownerName).trim();
     const rest = friendRest(text);
-    return `<span class="owner-name">${esc(name)}</span>${rest ? " " + esc(rest) : ""}`;
+    const gap = rest && !/^[的地得，。？！、；：,.?!]/.test(rest) ? " " : "";
+    const body = esc(rest).replace(/描述/g, '<span class="nowrap">描述</span>');
+    return `<span class="owner-name">${esc(name)}</span>${rest ? gap + body : ""}`;
   }
   function choices(item, selected, mode) {
     const binary = item.type === "boolean",
@@ -2298,7 +2365,12 @@
       selected = creating ? item.answer : preview ? -1 : answerDraft.answers[i];
     const last = i === 9 && !creating && !q.bonus;
     return `${questionHead(mode)}<section class="question-paper" aria-labelledby="question-title">${(mode === "answer" || mode === "review" || mode === "preview") && q?.signature ? `<p class="friend-note"><b>给朋友的留言</b>${esc(q.signature)}</p>` : ""}
-     <div class="question-top"><span class="category">${(() => { const t = item.type === "boolean" ? "判断题" : "选择题"; return item.category && item.category !== t ? t + " · " + esc(item.category) : t; })()}</span>
+     <div class="question-top"><span class="category">${(() => {
+       const t = item.type === "boolean" ? "判断题" : "选择题";
+       return item.category && item.category !== t
+         ? t + " · " + esc(item.category)
+         : t;
+     })()}</span>
        ${preview ? "<span>仅预览</span>" : `<span id="answer-status" role="status">已选 ${questionState(mode).count} / 10 题</span>`}</div>
      <h1 class="question-prompt" id="question-title">${friendStem(item.prompt, mode)}</h1>${choices(item, selected, mode)}
      ${creating ? `<div class="question-tools">${item.type === "boolean" ? "" : `<button class="tool-btn" data-action="options">${icon("plus")}备选</button>`}<button class="tool-btn" data-action="edit">${icon("edit")}编辑</button></div>` : ""}</section>
@@ -2327,7 +2399,7 @@
     const rows = attempts(),
       last = latest(),
       hasBonus = Boolean(q.bonus);
-    return `${header("默契天梯", "home")}<div class="ticket-head">${avatar(q.ownerAvatar)}<span><strong>${esc(q.ownerName)} 的卷子</strong><small>猜猜 TA 在想什么</small></span><span class="badge">${hasBonus ? "10 题＋附加题" : "10 题"}</span></div>${q.signature ? `<p class="friend-note"><b>给朋友的留言</b>${esc(q.signature)}</p>` : ""}<h1 class="ladder-title">不挂科天梯${icon("upRight")}</h1>${last ? `<p class="ladder-sub">${esc(scoreSummary(last))} · ${tiers[tier(last.score)]}</p>` : ""}<div class="ladder">${tiers
+    return `${header("默契天梯", "home")}<div class="ticket-head">${avatar(q.ownerAvatar)}<span><strong>${esc(q.ownerName)} 的卷子</strong>${q.signature ? "" : "<small>猜猜 TA 在想什么</small>"}</span><span class="badge">${hasBonus ? "10 题＋附加题" : "10 题"}</span></div>${q.signature ? `<p class="friend-note"><b>给朋友的留言</b>${esc(q.signature)}</p>` : ""}<h1 class="ladder-title">不挂科天梯${icon("upRight")}</h1>${last ? `<p class="ladder-sub">${esc(scoreSummary(last))} · ${tiers[tier(last.score)]}</p>` : ""}<div class="ladder">${tiers
       .map((name, i) => {
         const members = rows.filter((x) => tier(x.score) === i),
           member = members.find((x) => x.id === last?.id) || members[0];
@@ -2335,7 +2407,7 @@
       })
       .join(
         "",
-      )}</div><div class="post-actions">${quizIsMine() ? `${primary("邀请朋友来猜", "share")}<button class="mini-link" data-action="ready">返回我的卷子</button>` : last ? `${primary("我也要出题", "new-quiz")}<div class="two-buttons"><button class="secondary" data-action="result">${attemptHere() ? "我的答卷" : "最近答卷"}</button><button class="secondary" data-action="share">${icon("share")}分享卷子</button></div><button class="tool-btn" data-action="retry">再猜一次</button><button class="secondary" data-action="other-person">换个人答题</button>` : primary("去答题", "start-answer")}</div>`;
+      )}</div><div class="post-actions">${quizIsMine() ? `${primary("邀请朋友来猜", "share")}<button class="mini-link" data-action="ready">返回我的卷子</button>` : last ? `${primary("我也要出题", "new-quiz")}<div class="two-buttons"><button class="secondary" data-action="result">${attemptHere() ? "我的答卷" : "最近答卷"}</button><button class="secondary" data-action="share">${icon("share")}分享卷子</button></div><button class="tool-btn" data-action="retry">${answerInProgress() ? "继续答题" : "再猜一次"}</button><button class="secondary" data-action="other-person">换个人答题</button>` : primary("去答题", "start-answer")}</div>`;
   }
   function resultView() {
     const score = attempt.score,
@@ -2369,11 +2441,31 @@
       item = bonus ? q.bonus : q.questions[i],
       chosen = bonus ? normalizeText(attempt.bonusAnswer) : attempt.answers[i],
       correct = bonus ? attempt.bonusCorrect : chosen === item.answer;
-    return `${questionHead("review")}<section class="question-paper">${q?.signature ? `<p class="friend-note"><b>给朋友的留言</b>${esc(q.signature)}</p>` : ""}<div class="question-top"><span class="category">${bonus ? "附加题" : (() => { const t = item.type === "boolean" ? "判断题" : "选择题"; return item.category && item.category !== t ? t + " · " + esc(item.category) : t; })()}</span><span class="review-correct ${correct ? "" : "miss"}">${icon(correct ? "check" : "close")}${correct ? "猜中了" : bonus && !chosen ? "已跳过" : "没猜中"}</span></div>
+    return `${questionHead("review")}<section class="question-paper">${q?.signature ? `<p class="friend-note"><b>给朋友的留言</b>${esc(q.signature)}</p>` : ""}<div class="question-top"><span class="category">${
+      bonus
+        ? "附加题"
+        : (() => {
+            const t = item.type === "boolean" ? "判断题" : "选择题";
+            return item.category && item.category !== t
+              ? t + " · " + esc(item.category)
+              : t;
+          })()
+    }</span><span class="review-correct ${correct ? "" : "miss"}">${icon(correct ? "check" : "close")}${correct ? "猜中了" : bonus && !chosen ? "已跳过" : "没猜中"}</span></div>
      <h1 class="question-prompt">${friendStem(item.prompt, "review")}</h1>
      ${bonus ? `<p class="bonus-review-answer">你猜的 <strong>${esc(chosen || "已跳过")}</strong></p><p class="bonus-review-answer">TA 会选 <strong>${esc(item.answer)}</strong></p>` : choices(item, chosen, "review")}</section>
      ${bonus ? `<p class="review-caption">正题猜中 ${baseScoreFor(attempt)} / 10，${correct ? "附加题答对，最终 100 分。" : "保留正题分数。"}</p>` : ""}
      ${questionActions(bonus || (i === 9 && !q.bonus) ? "回到成绩单" : i === 9 ? "查看附加题" : "下一题", bonus || (i === 9 && !q.bonus) ? "result" : "next")}`;
+  }
+  function libTime(value) {
+    const d = new Date(Number(value) || 0);
+    if (!Number(value) || Number.isNaN(d.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  function libSummary(quiz) {
+    const first = quiz.questions?.[0]?.prompt || "";
+    const chars = Array.from(first);
+    return "第 1 题：" + chars.slice(0, 16).join("") + (chars.length > 16 ? "…" : "");
   }
   function libraryView() {
     const mine = libTab === "mine",
@@ -2396,7 +2488,7 @@
              .slice(libPage * 4, libPage * 4 + 4)
              .map(
                (x) =>
-                 `<button class="library-item" data-open="${esc(x.quiz.id)}">${avatar(x.quiz.ownerAvatar)}<span class="library-copy"><strong>${esc(x.quiz.ownerName)} 的卷子</strong><small>${mine ? (x.quiz.bonus ? "已封卷 · 10 题＋附加题" : "已封卷 · 10 题") : "查看答题记录"}</small></span>${icon("right")}</button>`,
+                 `<button class="library-item" data-open="${esc(x.quiz.id)}">${avatar(x.quiz.ownerAvatar)}<span class="library-copy"><strong>${esc(x.quiz.ownerName)} 的卷子</strong><small>${mine ? (x.quiz.bonus ? "已封卷 · 10 题＋附加题" : "已封卷 · 10 题") : "查看答题记录"} · ${esc(libTime(x.createdAt))}</small><small class="library-summary">${esc(libSummary(x.quiz))}</small></span>${icon("right")}</button>`,
              )
              .join("")
          : `<p class="empty">${icon("document")}${mine ? "还没出过卷子，来试试吧。" : "还没答过卷子，接一份来猜吧。"}</p>`
@@ -2414,7 +2506,7 @@
        <div class="demo-options">${["一罐好梦", "一份勇气", "一小时幸运", "一张传送票"].map((text, i) => `<span class="demo-option ${i === 3 ? "selected" : ""}"><b>${L[i]}</b>${text}</span>`).join("")}</div>
        <div class="demo-caption">我选好了。<strong>换你来猜 ${icon("check")}</strong></div></section>
      <p class="tiny-flow">你出题 ${icon("right")} 朋友猜 ${icon("right")} 看默契</p>
-     <div class="home-actions">${draftIsSealed() || homeShowsSealed() ? primary("查看我的卷子", "begin") : primary(started ? "继续出题" : "出一份卷子", "begin")}<button class="secondary" data-action="import">接朋友的卷子${icon("upRight")}</button></div>`;
+     <div class="home-actions">${unfinishedDraft() ? primary("继续出题", "begin") : draftIsSealed() || homeShowsSealed() ? primary("查看我的卷子", "begin") : primary(started ? "继续出题" : "出一份卷子", "begin")}<button class="secondary" data-action="import">接朋友的卷子${icon("upRight")}</button></div>`;
   }
   function render() {
     const page = state.page;
@@ -2495,13 +2587,32 @@
   function editOptionField(value, index, canRemove = true) {
     return `<label class="editor-row"><b>${L[index]}</b><input class="input" name="option${index}" value="${esc(value)}" maxlength="50" required aria-label="选项 ${L[index]}">${canRemove ? `<button class="remove-option" type="button" data-remove-option="${index}" aria-label="删除选项 ${L[index]}">${icon("close")}</button>` : ""}</label>`;
   }
+  const EXTRA_OPTION_PRESETS = [
+    [], [], [], [], [],
+    ["先答应，但要重新约时间。", "装作没看到这条消息。", "答应，但要对方先解释清楚。"],
+    ["看心情，心情好就去。", "先问清楚去哪里再决定。", "让朋友来找我。"],
+    ["假装看手机，等对方先开口。", "远远地挥挥手就走开。", "停下来等对方过来。"],
+    ["看东西重不重要再决定。", "答应，但要对方请我喝奶茶。", "直接说今天没空。"],
+    [], [], [], [], [],
+  ];
+  function optionChoices(index) {
+    const base = OPTION_PRESETS[index] || [];
+    const extra = EXTRA_OPTION_PRESETS[index] || [];
+    const seen = new Set();
+    return [...base, ...extra].filter((v) => {
+      const k = normalizeText(v);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
   function openOptions() {
     const index = state.index,
       selected = draft.questions[index].options,
-      presets = OPTION_PRESETS[index] || [];
+      presets = optionChoices(index);
     sheet(
-      "点选一个备选",
-      `${presets.length ? `<div class="option-preset-list">${presets.map((value, presetIndex) => `<button class="bank-item option-preset ${selected.some((item) => normalizeText(item) === normalizeText(value)) ? "selected" : ""}" data-option-preset="${presetIndex}" aria-pressed="${selected.some((item) => normalizeText(item) === normalizeText(value))}" ${selected.length >= 4 && !selected.some((item) => normalizeText(item) === normalizeText(value)) ? "disabled" : ""}><span>${esc(value)}</span>${icon(selected.some((item) => normalizeText(item) === normalizeText(value)) ? "check" : "plus")}</button>`).join("")}</div>` : '<p class="sheet-note">这一题暂时没有预设备选。</p>'}<div class="sheet-footer-actions"><button class="secondary" data-action="edit">${icon("edit")}编辑题干或选项</button><button class="primary" data-action="close-sheet">完成</button></div>`,
+      "点选备选，加入选项",
+      `<p class="sheet-note">现在有 ${selected.length} 个选项：${esc(selected.join("、"))}。点下面的备选可以加进来，最多 4 个。想删掉或改写选项，用下面的“编辑题干或选项”。</p>${presets.length ? `<div class="option-preset-list">${presets.map((value, presetIndex) => { const has = selected.some((item) => normalizeText(item) === normalizeText(value)); return `<button class="bank-item option-preset ${has ? "selected" : ""}" data-option-preset="${presetIndex}" aria-pressed="${has}" ${has || selected.length >= 4 ? "disabled" : ""}><span>${esc(value)}${has ? "（已在选项里）" : ""}</span>${icon(has ? "check" : "plus")}</button>`; }).join("")}</div>` : '<p class="sheet-note">这一题暂时没有预设备选。</p>'}<div class="sheet-footer-actions"><button class="secondary" data-action="edit">${icon("edit")}编辑题干或选项</button><button class="primary" data-action="close-sheet">完成</button></div>`,
     );
   }
   function avatarSheet() {
@@ -2510,7 +2621,7 @@
       photoTarget === "answer" ? answerDraft.avatar : draft.ownerAvatar;
     sheet(
       "今天是哪只小可爱？",
-      `<div class="avatar-grid">${animalNames.map((name, i) => `<button class="avatar-option ${current === `animal:${i}` || (!current && i === 0) ? "selected" : ""}" data-animal="${i}" aria-label="选择${name}">${avatar(`animal:${i}`)}<span>${name}</span></button>`).join("")}</div><button class="avatar-upload-button" type="button" data-action="upload-photo">${icon("photo")}用自己的照片<span>可选</span></button><p class="upload-hint">若当前预览器不支持选照片，六只小动物都能直接用。</p>`,
+      `<div class="avatar-grid">${animalNames.map((name, i) => `<button class="avatar-option ${current === `animal:${i}` || (!current && i === 0) ? "selected" : ""}" data-animal="${i}" aria-label="选择${name}">${avatar(`animal:${i}`)}<span>${name}</span></button>`).join("")}</div><button class="avatar-upload-button" type="button" data-action="upload-photo">${icon("photo")}用自己的照片<span>可选</span></button><p class="upload-hint">如果浏览器不能选择照片，六只小动物都能直接用。</p>`,
     );
   }
   function chooseAvatar(value) {
@@ -2535,7 +2646,10 @@
     const dense = /^(.*#)(qy\.[A-Z2-7]+)$/.exec(value);
     if (dense) {
       code.addData(dense[1], "Byte");
-      code.addData(dense[2].toUpperCase().replace("qy.", "QY."), "Alphanumeric");
+      code.addData(
+        dense[2].toUpperCase().replace("qy.", "QY."),
+        "Alphanumeric",
+      );
     } else code.addData(value);
     try {
       code.make();
@@ -2640,9 +2754,9 @@
   }
   function shareAddressNote() {
     if (!/^https?:$/.test(location.protocol))
-      return "当前是单文件预览。二维码只含卷子编码，可复制到同版网页的“接过朋友的卷子”中打开。要让朋友扫码直达，请先将网页发布到公网，再重新生成海报。";
+      return "当前是单文件打开。二维码只含卷子编码，可复制到同版网页的“接过朋友的卷子”中打开。要让朋友扫码直达，请先将网页发布到公网，再重新生成海报。";
     if (localPreviewHost(location.hostname))
-      return "当前是本机或局域网预览。朋友的设备可能无法访问此地址。发布到公网后，请重新生成海报。";
+      return "当前是本机或局域网地址。朋友的设备可能无法访问此地址。发布到公网后，请重新生成海报。";
     return "";
   }
   async function shareSheet() {
@@ -2709,7 +2823,6 @@
       posterUrl = url;
     }
     if (!live()) return;
-    url = fullUrl;
     activeShareLink = url;
     input.value = url;
     try {
@@ -2816,6 +2929,7 @@
     attempt = null;
     remember(q, true);
     draft.sealedId = q.id;
+    draft.freshOpen = false;
     store.lastSealedId = q.id;
     saveDraft();
     routeQuiz(q);
@@ -2849,8 +2963,21 @@
     return (
       draft.questions.some((x) => x.answer >= 0) ||
       (draft.step || 0) > 0 ||
-      Boolean(normalizeText(draft.bonus.answer))
+      Boolean(normalizeText(draft.bonus.answer)) ||
+      (draft.freshOpen === true && !draft.sealedId)
     );
+  }
+  function unfinishedDraft() {
+    return !draftIsSealed() && draftInProgress();
+  }
+  function resumeDraft() {
+    const stepped =
+      draft.questions.some((x) => x.answer >= 0) ||
+      (draft.step || 0) > 0 ||
+      Boolean(normalizeText(draft.bonus.answer));
+    if (stepped && String(draft.ownerName || "").trim())
+      go("create", { index: Math.max(0, Math.min(10, draft.step || 0)) });
+    else go("identity");
   }
   function homeShowsSealed() {
     return Boolean(sealedAnchorId()) && !draftInProgress();
@@ -2865,6 +2992,7 @@
     return true;
   }
   function startFreshDraft() {
+    if (unfinishedDraft()) return;
     const anchor = sealedAnchorId();
     const source = anchor ? store.quizzes[anchor].quiz : null;
     const name = source ? source.ownerName : draft.ownerName,
@@ -2875,6 +3003,7 @@
     draft.ownerName = name || "";
     draft.ownerAvatar = validAvatar(av) ? av : "";
     draft.signature = String(sig || "").slice(0, 64);
+    draft.freshOpen = true;
     saveDraft();
   }
   function finishAnswer() {
@@ -2931,11 +3060,12 @@
   }
   async function upload(file) {
     if (!file) return;
-    if (
-      !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-      file.size > 5 * 1024 * 1024
-    ) {
-      toast("选一张 5 MB 以内的图片");
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      toast("这个文件不是支持的图片，请选 JPG、PNG 或 WebP 图片");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast("图片超过 5 MB，请选一张 5 MB 以内的图片");
       return;
     }
     const url = URL.createObjectURL(file);
@@ -2983,6 +3113,10 @@
           openSealedDraft();
           break;
         }
+        if (unfinishedDraft()) {
+          resumeDraft();
+          break;
+        }
         if (homeShowsSealed() && openSealedAnchor()) break;
         go("identity");
         break;
@@ -2995,6 +3129,10 @@
         break;
       case "new-quiz": {
         clearRoute();
+        if (unfinishedDraft()) {
+          resumeDraft();
+          break;
+        }
         {
           const anchor = sealedAnchorId();
           if (anchor) store.lastSealedId = anchor;
@@ -3018,8 +3156,9 @@
         if (nick) {
           draft.ownerName = nick;
           draft.ownerAvatar = av;
+          draft.freshOpen = true;
           saveDraft();
-          go("create", { index: 0 });
+          go("identity");
         } else {
           saveDraft();
           go("identity");
@@ -3218,6 +3357,22 @@
           go("ready");
           break;
         }
+        if (answerInProgress()) {
+          resumeAnswer();
+          break;
+        }
+        {
+          const hid = hereId();
+          const known = hid && attempts().some((a) => a.id === hid);
+          if (known) {
+            startRetry(hid);
+            break;
+          }
+          if (attempts().length) {
+            whoRetries();
+            break;
+          }
+        }
         const keepNick = String(
           answerDraft?.nickname ||
             attempt?.nickname ||
@@ -3249,12 +3404,13 @@
       }
       case "library":
         libPage = 0;
+        if (startLibrarySync()) break;
         go("library");
         break;
       case "import":
         sheet(
           "接过朋友的卷子",
-          `<form id="import-form"><textarea class="link-field" id="friend-url" placeholder="把朋友的链接粘到这里" required aria-label="朋友的卷子链接"></textarea><div style="margin-top:15px"><button class="primary" type="submit">打开卷子</button></div></form>`,
+          `<form id="import-form"><textarea class="link-field" id="friend-url" placeholder="把朋友的链接粘到这里" aria-label="朋友的卷子链接"></textarea><div style="margin-top:15px"><button class="primary" type="submit">打开卷子</button></div></form>`,
         );
         break;
       case "info":
@@ -3325,23 +3481,29 @@
       refreshProgress();
       return;
     }
+    if (target.hasAttribute("data-retry-as")) {
+      const id = target.dataset.retryAs;
+      closeSheet();
+      if (quizIsMine()) return;
+      startRetry(id === "new" ? "" : id);
+      return;
+    }
     if (target.hasAttribute("data-option-preset")) {
       const value =
-          OPTION_PRESETS[state.index][Number(target.dataset.optionPreset)],
+          optionChoices(state.index)[Number(target.dataset.optionPreset)],
         item = draft.questions[state.index];
       if (
         item.options.some(
           (option) => normalizeText(option) === normalizeText(value),
         )
       ) {
-        if (item.options.length <= 2) {
-          toast("至少保留两个选项");
-          return;
-        }
-        item.options = item.options.filter(
-          (option) => normalizeText(option) !== normalizeText(value),
-        );
+        toast("这个备选已经在选项里了");
+        return;
       } else if (item.options.length < 4) item.options.push(value);
+      else {
+        toast("最多 4 个选项");
+        return;
+      }
       item.answer = -1;
       saveDraft();
       const top = $(".sheet-body").scrollTop;
@@ -3667,7 +3829,11 @@
     return i < 0 ? "" : SITE_ORIGINS[1 - i];
   }
   function sitePathOk(pathname) {
-    return pathname === "/donggechuizi/" || pathname === "/donggechuizi" || pathname === "/donggechuizi/index.html";
+    return (
+      pathname === "/donggechuizi/" ||
+      pathname === "/donggechuizi" ||
+      pathname === "/donggechuizi/index.html"
+    );
   }
   // The ownership answer is only trusted when it echoes a nonce that this tab
   // created right before redirecting to the other site. A forged ?oc=1&own=1
@@ -3714,6 +3880,117 @@
         hash,
     );
     return true;
+  }
+  // Share the creator's own quiz list between the two sites in the same browser.
+  // The two sites cannot read each other's storage, but window.name survives a
+  // navigation between them, so the library travels there.
+  const LIB_PREFIX = "dgc-lib:";
+  function exportMine() {
+    return Object.values(store.quizzes)
+      .filter((x) => x?.mine === true && validQuiz(x.quiz))
+      .map((x) => ({
+        quiz: x.quiz,
+        createdAt: x.createdAt,
+        attempts: Array.isArray(store.attempts[x.quiz.id])
+          ? store.attempts[x.quiz.id]
+          : [],
+      }));
+  }
+  function importMine(list) {
+    if (!Array.isArray(list)) return;
+    for (const row of list) {
+      if (!row || !validQuiz(row.quiz)) continue;
+      const id = row.quiz.id;
+      const old = store.quizzes[id];
+      if (!old) {
+        store.quizzes[id] = {
+          quiz: row.quiz,
+          mine: true,
+          createdAt: Number(row.createdAt) || Date.now(),
+        };
+      } else {
+        old.mine = true;
+        if (
+          validPhoto(row.quiz.ownerAvatar) &&
+          (!validPhoto(old.quiz.ownerAvatar) ||
+            row.quiz.ownerAvatar.length > old.quiz.ownerAvatar.length)
+        )
+          old.quiz = { ...old.quiz, ownerAvatar: row.quiz.ownerAvatar };
+      }
+      if (Array.isArray(row.attempts) && row.attempts.length) {
+        const have = Array.isArray(store.attempts[id]) ? store.attempts[id] : [];
+        const ids = new Set(have.map((a) => a?.id));
+        store.attempts[id] = [
+          ...have,
+          ...row.attempts.filter((a) => a && typeof a.id === "string" && !ids.has(a.id)),
+        ];
+      }
+    }
+    save();
+  }
+  function readLibName() {
+    try {
+      const n = window.name || "";
+      if (!n.startsWith(LIB_PREFIX)) return null;
+      window.name = "";
+      return JSON.parse(n.slice(LIB_PREFIX.length));
+    } catch {
+      return null;
+    }
+  }
+  function startLibrarySync() {
+    const sibling = siblingOrigin();
+    if (!sibling || !sitePathOk(location.pathname)) return false;
+    try {
+      if (sessionStorage.getItem("dgc.libsync") === "1") return false;
+      sessionStorage.setItem("dgc.libsync", "1");
+    } catch {
+      return false;
+    }
+    try {
+      window.name =
+        LIB_PREFIX +
+        JSON.stringify({
+          stage: "give",
+          back: location.origin + location.pathname,
+          data: exportMine(),
+        });
+    } catch {
+      return false;
+    }
+    location.href = sibling + "/donggechuizi/?libsync=1";
+    return true;
+  }
+  function handleLibrarySync() {
+    const params = new URLSearchParams(location.search);
+    if (params.get("libsync") !== "1") return false;
+    const msg = readLibName();
+    history.replaceState(null, "", location.pathname);
+    if (!msg) return false;
+    if (msg.stage === "give") {
+      importMine(msg.data);
+      let back = "";
+      try {
+        const u = new URL(msg.back);
+        if (SITE_ORIGINS.includes(u.origin) && u.origin !== location.origin && sitePathOk(u.pathname))
+          back = u.origin + u.pathname;
+      } catch {}
+      if (!back) return false;
+      try {
+        sessionStorage.setItem("dgc.libsync", "1");
+        window.name =
+          LIB_PREFIX + JSON.stringify({ stage: "take", data: exportMine() });
+      } catch {}
+      location.replace(back + "?libsync=1");
+      return true;
+    }
+    if (msg.stage === "take") {
+      importMine(msg.data);
+      libPage = 0;
+      go("library");
+      return true;
+    }
+    return false;
   }
   async function answerOwnerCheck() {
     const params = new URLSearchParams(location.search);
@@ -3763,6 +4040,7 @@
   async function openRoute() {
     const revision = ++routeRevision,
       hash = normalizedHash();
+    if (handleLibrarySync()) return;
     if (await answerOwnerCheck()) return;
     if (!hash || hash === "#") {
       go("home");

@@ -357,3 +357,13 @@ textarea { resize: vertical; min-height: 6em; }
 .envelope-paper .envelope-name.long { font-size: 0.875rem; }
 .envelope-paper .envelope-name.xlong { font-size: 0.75rem; }
 .post-actions .secondary[data-action="other-person"], .post-actions .secondary[data-action="send-result"] { width: 100%; }
+
+/* fix15 */
+.nowrap { white-space: nowrap; }
+.envelope-paper .envelope-name { display: block; -webkit-line-clamp: unset; overflow: visible; font-size: 0.72rem; line-height: 1.25; word-break: break-all; }
+.envelope-paper .envelope-name.long, .envelope-paper .envelope-name.xlong { font-size: 0.72rem; }
+.envelope-paper { padding-bottom: 74px; }
+.tier-place { flex-wrap: nowrap; min-width: 0; }
+.tier-place strong { min-width: 0; flex: 0 1 auto; overflow-wrap: anywhere; text-align: right; line-height: 1.2; }
+.tier-place small, .tier-place .me-mark, .tier-place .avatar { flex: none; }
+.library-copy small.library-summary { display: block; opacity: .8; }
