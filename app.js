@@ -113,7 +113,7 @@
  const screen=$('#screen'),overlay=$('#overlay');
  function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,3300);}
  let storageWarning=false;
- function save(){try{localStorage.setItem(KEY,JSON.stringify(store));storageWarning=false;return true;}catch{if(!storageWarning){toast('本机存储不可用，关闭前记得复制卷子链接');storageWarning=true;}return false;}}
+ function save(){try{localStorage.setItem(KEY,JSON.stringify(store));storageWarning=false;return true;}catch{if(!storageWarning){toast('存储不可用，关闭前记得复制卷子链接');storageWarning=true;}return false;}}
  function saveDraft(){store.draft=structuredClone(draft);save();}
  function go(page,extra={}){closeSheet();document.activeElement?.blur?.();const old=state;state={page,...extra};render();screen.dataset.direction=typeof extra.index==='number'&&extra.index<(old.index||0)?'back':'forward';screen.scrollTop=0;screen.focus({preventScroll:true});if(page==='result'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)confetti();updateViewport();}
  function header(context,back,counter=''){return `<div class="step-head"><button class="back-btn" data-action="${back}" aria-label="返回">${icon('left')}</button><span class="context">${esc(context)}</span>${counter?`<span class="counter">${counter}</span>`:''}</div>`;}
@@ -209,10 +209,22 @@
  function questionActions(label,action,disabled=false){
    return `<div class="action-bar">${state.index>0?`<button class="secondary" data-action="previous" aria-label="上一题">${icon('left')}</button>`:''}${primary(label,action,disabled)}</div>`;
  }
+ function quizIsMine(){return Boolean(q&&store.quizzes[q.id]?.mine===true);}
+ function ownerVoice(text,mode){
+  const name=String(q?.ownerName||'').trim();
+  if(!name||(mode!=='answer'&&mode!=='review')||quizIsMine())return text;
+  const src=String(text),open={'“':'”','「':'」','『':'』','"':'"',"'":"'"},stack=[];let out='';
+  for(let i=0;i<src.length;i++){const ch=src[i];
+   if(stack.length&&ch===stack[stack.length-1]){stack.pop();out+=ch;continue;}
+   if(open[ch]&&!(ch==="'"&&/[A-Za-z0-9]/.test(src[i-1]||''))){stack.push(open[ch]);out+=ch;continue;}
+   if(ch==='我'&&!stack.length&&src[i+1]!=='们'&&!'自我忘唯敌'.includes(src[i-1]||'\u0000')){out+=name;continue;}
+   out+=ch;}
+  return out;
+ }
  function choices(item,selected,mode){
    const binary=item.type==='boolean',review=mode==='review';
    return `<div class="choices ${binary?'boolean-choices':''}">${item.options.map((option,j)=>{
-     const mark=`<span class="choice-letter" ${binary?'aria-hidden="true"':''}>${binary?(j===0?'✓':'✕'):L[j]}</span><span class="choice-label">${esc(option)}</span>`;
+     const mark=`<span class="choice-letter" ${binary?'aria-hidden="true"':''}>${binary?(j===0?'✓':'✕'):L[j]}</span><span class="choice-label">${esc(ownerVoice(option,mode))}</span>`;
      if(!review)return `<button class="choice ${selected===j?'selected':''}" data-choice="${j}" aria-pressed="${selected===j}" ${mode==='preview'?'disabled':''}>${mark}<span class="check" aria-hidden="true">${icon('check')}</span></button>`;
      const right=j===item.answer,mine=j===selected;
      return `<div class="choice ${right?'review-right':mine?'review-wrong':''}">${mark}${right||mine?`<span class="choice-tag">${right&&mine?'你和 TA 都选':right?'TA 会选':'你猜的'}</span>`:''}</div>`;
@@ -226,7 +238,7 @@
    return `${questionHead(mode)}<section class="question-paper" aria-labelledby="question-title">
      <div class="question-top"><span class="category">${item.type==='boolean'?'判断题':'选择题'} · ${esc(item.category)}</span>
        ${preview?'<span>仅预览</span>':`<span id="answer-status" role="status">已选 ${questionState(mode).count} / 10 题</span>`}</div>
-     <h1 class="question-prompt" id="question-title">${esc(item.prompt)}</h1>${choices(item,selected,mode)}
+     <h1 class="question-prompt" id="question-title">${esc(ownerVoice(item.prompt,mode))}</h1>${choices(item,selected,mode)}
      ${creating&&i>=5?`<div class="question-tools"><button class="tool-btn" data-action="options">${icon('plus')}备选</button><button class="tool-btn" data-action="edit">${icon('edit')}编辑</button></div>`:''}</section>
      ${questionActions(last?(preview?'结束预览':'交卷'):i===9?'去附加题':'下一题',preview&&last?'ready':'next',!preview&&selected<0)}`;
  }
@@ -234,14 +246,14 @@
    const creating=mode==='create',preview=mode==='preview',value=creating?draft.bonus.answer:preview?'':answerDraft.bonusAnswer;
    return `${questionHead(mode)}<section class="question-paper bonus-paper" aria-labelledby="question-title">
      <div class="question-top"><span class="category">附加题 · ${creating?'必填':preview?'仅预览':'选填'}</span><span id="bonus-status" aria-live="polite">${Array.from(normalizeText(value)).length} / 4 字</span></div>
-     <h1 class="question-prompt" id="question-title">${BONUS_PROMPT}</h1>
+     <h1 class="question-prompt" id="question-title">${esc(ownerVoice(BONUS_PROMPT,mode))}</h1>
      <label class="bonus-field"><span class="field-label">${creating?'选一个，或自己写四个字':'选一个，或写下你的四字答案'}</span><input class="input bonus-input" id="bonus-answer" value="${esc(value)}" maxlength="80" autocomplete="off" placeholder="刚好四个字" aria-label="${creating?'我的四字描述':'附加题答案'}" aria-describedby="bonus-status" ${preview?'disabled':''}></label>
      <div class="preset-chips" aria-label="四字描述备选">${BONUS_PRESETS.map((preset,index)=>`<button class="preset-chip ${normalizeText(value)===preset?'selected':''}" data-bonus-preset="${index}" aria-pressed="${normalizeText(value)===preset}" ${preview?'disabled':''}>${preset}</button>`).join('')}</div>
      ${!creating&&!preview?'<button class="tool-btn" data-action="skip-bonus">跳过附加题，直接交卷</button>':''}</section>
      ${questionActions(creating?'封好卷子':preview?'结束预览':'交卷看批改',preview?'ready':'next',creating?!validBonusAnswer(value):!preview&&Boolean(normalizeText(value))&&!validBonusAnswer(value))}`;
  }
  function readyView(){return `<div class="ready-view"><div class="ready-envelope" aria-hidden="true"><span class="envelope-back"></span><span class="envelope-paper">${avatar(q.ownerAvatar)}<b>${esc(q.ownerName)} 的卷子</b><small>${q.bonus?'十 道 正 题 ＋ 附 加 题':'共 十 道 题'}</small></span><span class="envelope-front"></span><span class="seal">${icon('check')}</span></div><h1>卷子封好，等人来猜。</h1><p class="owner-note">${esc(q.signature||'祝你期末不挂科，也祝你猜得懂我。')}</p>${primary('邀请朋友来猜','share')}<button class="secondary" data-action="preview">${icon('eye')}预览朋友看到的卷子</button><button class="mini-link" data-action="ladder">查看天梯${icon('upRight')}</button></div>`;}
-  function ladderView(){const rows=attempts(),last=latest(),hasBonus=Boolean(q.bonus);return `${header('本机天梯','home')}<div class="ticket-head">${avatar(q.ownerAvatar)}<span><strong>${esc(q.ownerName)} 的卷子</strong><small>${esc(q.signature||'猜猜 TA 在想什么')}</small></span><span class="badge">${hasBonus?'10 题＋附加题':'10 题'}</span></div><h1 class="ladder-title">不挂科天梯${icon('upRight')}</h1><p class="ladder-sub">${last?`${esc(scoreSummary(last))} · ${tiers[tier(last.score)]}`:'答完就能看到你的位置，仅本机可见。'}</p><div class="ladder">${tiers.map((name,i)=>{const members=rows.filter(x=>tier(x.score)===i),member=members.find(x=>x.id===last?.id)||members[0];return `<div class="tier ${member&&member.id===last?.id?'my-tier':''}"><span class="tier-label">${name}<small>${['90—100','70—80','50—60','30—40','0—20'][i]} 分</small></span>${member?`<span class="tier-place">${avatar(member.avatar)}<strong>${esc(member.nickname)}</strong><small>${member.score*10}分</small>${member.id===last?.id?'<b class="me-mark">你</b>':''}</span>${members.length>1?`<button class="tool-btn" data-tier="${i}" aria-label="查看${name}全部记录">+${members.length-1}</button>`:''}`:'<span class="tier-empty">待入座</span>'}</div>`;}).join('')}</div><div class="post-actions">${last?`${primary('我也要出题','new-quiz')}<div class="two-buttons"><button class="secondary" data-action="result">我的答卷</button><button class="secondary" data-action="share">${icon('share')}分享卷子</button></div><button class="tool-btn" data-action="retry">再猜一次</button>`:primary('去答题','start-answer')}</div>`;}
+  function ladderView(){const rows=attempts(),last=latest(),hasBonus=Boolean(q.bonus);return `${header('本机天梯','home')}<div class="ticket-head">${avatar(q.ownerAvatar)}<span><strong>${esc(q.ownerName)} 的卷子</strong><small>${esc(q.signature||'猜猜 TA 在想什么')}</small></span><span class="badge">${hasBonus?'10 题＋附加题':'10 题'}</span></div><h1 class="ladder-title">不挂科天梯${icon('upRight')}</h1>${last?`<p class="ladder-sub">${esc(scoreSummary(last))} · ${tiers[tier(last.score)]}</p>`:''}<div class="ladder">${tiers.map((name,i)=>{const members=rows.filter(x=>tier(x.score)===i),member=members.find(x=>x.id===last?.id)||members[0];return `<div class="tier ${member&&member.id===last?.id?'my-tier':''}"><span class="tier-label">${name}<small>${['90—100','70—80','50—60','30—40','0—20'][i]} 分</small></span>${member?`<span class="tier-place">${avatar(member.avatar)}<strong>${esc(member.nickname)}</strong><small>${member.score*10}分</small>${member.id===last?.id?'<b class="me-mark">你</b>':''}</span>${members.length>1?`<button class="tool-btn" data-tier="${i}" aria-label="查看${name}全部记录">+${members.length-1}</button>`:''}`:'<span class="tier-empty">待入座</span>'}</div>`;}).join('')}</div><div class="post-actions">${last?`${primary('我也要出题','new-quiz')}<div class="two-buttons"><button class="secondary" data-action="result">我的答卷</button><button class="secondary" data-action="share">${icon('share')}分享卷子</button></div><button class="tool-btn" data-action="retry">再猜一次</button>`:primary('去答题','start-answer')}</div>`;}
   function resultView(){
    const score=attempt.score,base=baseScoreFor(attempt),rank=attempts().findIndex(a=>a.id===attempt.id)+1;
    const line=score===10?'这脑回路，怕不是连了同一个 Wi-Fi。':score>=8?'有些话没说，你也猜得到。':score>=6?'懂一点，还可以再多懂一点。':score>=4?'再聊五块钱的？':'下次见面，多聊几句吧。';
@@ -253,12 +265,12 @@
        return `<button class="${right?'correct':''}" data-review="${i}" aria-label="查看第 ${i+1} 题，${right?'猜中':'未猜中'}">${i+1}${icon(right?'check':'close')}</button>`;
      }).join('')}</nav>
      ${q.bonus?`<button class="bonus-result" data-review="10">附加题<strong>${attempt.bonusCorrect?'答对 · 最终满分':normalizeText(attempt.bonusAnswer)?'未猜中':'已跳过'}</strong>${icon('right')}</button>`:''}
-     </section><div class="post-actions">${primary('回天梯看位置','ladder')}<p class="status-line">${tiers[tier(score)]} · 本机第 ${rank} 名</p></div>`;
+     </section><div class="post-actions">${primary('回天梯看位置','ladder')}<p class="status-line">${tiers[tier(score)]} · 第 ${rank} 名</p></div>`;
  }
  function reviewView(){
    const i=state.index,bonus=i===10,item=bonus?q.bonus:q.questions[i],chosen=bonus?normalizeText(attempt.bonusAnswer):attempt.answers[i],correct=bonus?attempt.bonusCorrect:chosen===item.answer;
    return `${questionHead('review')}<section class="question-paper"><div class="question-top"><span class="category">${bonus?'附加题':esc(item.category)}</span><span class="review-correct ${correct?'':'miss'}">${icon(correct?'check':'close')}${correct?'猜中了':bonus&&!chosen?'已跳过':'没猜中'}</span></div>
-     <h1 class="question-prompt">${esc(item.prompt)}</h1>
+     <h1 class="question-prompt">${esc(ownerVoice(item.prompt,"review"))}</h1>
      ${bonus?`<p class="bonus-review-answer">你猜的 <strong>${esc(chosen||'已跳过')}</strong></p><p class="bonus-review-answer">TA 会选 <strong>${esc(item.answer)}</strong></p>`:choices(item,chosen,'review')}</section>
      ${bonus?`<p class="review-caption">正题猜中 ${baseScoreFor(attempt)} / 10，${correct?'附加题答对，最终 100 分。':'保留正题分数。'}</p>`:''}
      ${questionActions(bonus||i===9&&!q.bonus?'回到成绩单':i===9?'查看附加题':'下一题',bonus||i===9&&!q.bonus?'result':'next')}`;
@@ -266,7 +278,7 @@
  function libraryView(){
    const mine=libTab==='mine',all=Object.values(store.quizzes).filter(x=>validQuiz(x?.quiz)).sort((a,b)=>b.createdAt-a.createdAt),list=all.filter(x=>mine?x.mine:Array.isArray(store.attempts[x.quiz.id])&&store.attempts[x.quiz.id].length),pages=Math.max(1,Math.ceil(list.length/4));
    libPage=Math.min(libPage,pages-1);
-   return `${header('仅保存在本机','home')}<h1 class="big-heading">我的卷子</h1>
+   return `${header('','home')}<h1 class="big-heading">我的卷子</h1>
      <nav class="tabs"><button data-tab="mine" aria-pressed="${mine}">我出的</button><button data-tab="played" aria-pressed="${!mine}">我答过的</button></nav>
      <div class="library-list">${list.length?list.slice(libPage*4,libPage*4+4).map(x=>`<button class="library-item" data-open="${esc(x.quiz.id)}">${avatar(x.quiz.ownerAvatar)}<span class="library-copy"><strong>${esc(x.quiz.ownerName)} 的卷子</strong><small>${mine?x.quiz.bonus?'已封卷 · 10 题＋附加题':'已封卷 · 10 题':'查看答题记录'}</small></span>${icon('right')}</button>`).join(''):`<p class="empty">${icon('document')}${mine?'还没出过卷子，来试试吧。':'还没答过卷子，接一份来猜吧。'}</p>`}</div>
      ${pages>1?`<div class="pager"><button aria-label="上一页" data-lib-page="${libPage-1}" ${libPage===0?'disabled':''}>${icon('left')}</button>${libPage+1} / ${pages}<button aria-label="下一页" data-lib-page="${libPage+1}" ${libPage===pages-1?'disabled':''}>${icon('right')}</button></div>`:''}
@@ -373,7 +385,7 @@
     case 'retry':delete store.answerDrafts[q.id];prepareAnswer();go('answer-identity');break;
     case 'library':libPage=0;go('library');break;
     case 'import':sheet('接过朋友的卷子',`<form id="import-form"><textarea class="link-field" id="friend-url" placeholder="把朋友的链接粘到这里" required aria-label="朋友的卷子链接"></textarea><div style="margin-top:15px"><button class="primary" type="submit">打开卷子</button></div></form>`);break;
-    case 'info':sheet('本机记录与分享',`<div class="privacy-grid"><div class="privacy-tile"><b>留在本机</b>草稿、答卷和天梯<br>不跨设备同步</div><div class="privacy-tile"><b>免登录</b>无需账号<br>没有外部追踪脚本</div><div class="privacy-tile"><b>朋友间玩</b>链接包含答案数据<br>请勿填写敏感信息</div><div class="privacy-tile"><b>只送祝福</b>分数只代表猜中几题<br>不预测考试成绩</div></div><p class="sheet-note">清除浏览器网站数据会删除本机记录。统一榜单、可信计分和内容审核需要后端服务。</p>`);break;
+    case 'info':sheet('关于与分享',`<div class="privacy-grid"><div class="privacy-tile"><b>免登录</b>无需账号<br>没有外部追踪脚本</div><div class="privacy-tile"><b>朋友间玩</b>链接包含答案数据<br>请勿填写敏感信息</div><div class="privacy-tile"><b>只送祝福</b>分数只代表猜中几题<br>不预测考试成绩</div></div><p class="sheet-note">统一榜单、可信计分和内容审核需要后端服务。</p>`);break;
     case 'close-sheet':closeSheet();break;}}
  document.addEventListener('click',event=>{const target=event.target.closest('button');if(!target||target.disabled)return;if(target.dataset.action){action(target.dataset.action);return;}
     if(target.hasAttribute('data-animal')){chooseAvatar(`animal:${Number(target.dataset.animal)}`);return;}
