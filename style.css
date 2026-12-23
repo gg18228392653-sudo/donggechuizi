@@ -347,3 +347,6 @@ textarea { resize: vertical; min-height: 6em; }
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
   button:active:not(:disabled) { transform: none; }
 }
+
+.friend-note{margin:10px 0 4px;padding:10px 12px;border-radius:12px;background:var(--pale,#f6ecfb);color:var(--ink,#2b2140);font-size:.9375rem;line-height:1.5}
+.friend-note b{display:block;margin-bottom:2px;font-size:.8125rem;color:var(--primary,#78539b)}
