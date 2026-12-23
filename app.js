@@ -1888,13 +1888,22 @@
         row.slice(2).every((o, j) => o === question.options[j]),
     );
   }
-  async function encodeBinaryQuiz(item, photoMode) {
+  // Poster links with an uploaded photo: newer links leave the avatar out of the
+  // quiz body (avatar kind 0, flag bit 6 set) and append a small WebP at the end.
+  const POSTER_PHOTO_FLAG = 0x40;
+  async function encodeBinaryQuiz(item, photoMode, posterPhoto = null) {
     const w = new ByteWriter();
     const v4 = item.schemaVersion === 4;
     let avatarKind = 0,
       animal = 0,
       thumb = null;
     const av = item.ownerAvatar;
+    const usePosterPhoto =
+      posterPhoto &&
+      photoMode === "thumb" &&
+      validPhoto(av) &&
+      posterPhoto.length > 0 &&
+      posterPhoto.length <= 65535;
     if (typeof av === "string" && /^animal:[0-5]$/.test(av)) {
       avatarKind = 1;
       animal = Number(av.slice(-1));
@@ -1906,8 +1915,17 @@
         if (thumb && thumb.length === THUMB_BYTES) avatarKind = 2;
       }
     }
+    if (usePosterPhoto) {
+      avatarKind = 0;
+      thumb = null;
+    }
     w.byte(1);
-    w.byte((v4 ? 1 : 0) | (avatarKind << 1) | (animal << 3));
+    w.byte(
+      (v4 ? 1 : 0) |
+        (avatarKind << 1) |
+        (animal << 3) |
+        (usePosterPhoto ? POSTER_PHOTO_FLAG : 0),
+    );
     writeId(w, item.id);
     w.str(item.ownerName);
     w.str(item.signature || "");
@@ -1942,14 +1960,111 @@
       }
     }
     if (v4) w.str(item.bonus?.answer || "");
+    if (usePosterPhoto) {
+      w.byte(posterPhoto.length & 255);
+      w.byte((posterPhoto.length >> 8) & 255);
+      w.bytes(posterPhoto);
+    }
     return w.done();
+  }
+  function readPosterPhoto(r) {
+    const len = r.byte() | (r.byte() << 8);
+    const bytes = r.take(len);
+    let str = "";
+    for (let k = 0; k < bytes.length; k += 8192)
+      str += String.fromCharCode(...bytes.subarray(k, k + 8192));
+    const value = "data:image/webp;base64," + btoa(str);
+    return validPhoto(value) ? value : "";
+  }
+  function bytesToDataUrl(bytes, mime) {
+    let str = "";
+    for (let k = 0; k < bytes.length; k += 8192)
+      str += String.fromCharCode(...bytes.subarray(k, k + 8192));
+    return "data:" + mime + ";base64," + btoa(str);
+  }
+  function stripWebpBytes(b) {
+    try {
+      if (
+        b.length < 20 ||
+        String.fromCharCode(b[0], b[1], b[2], b[3]) !== "RIFF" ||
+        String.fromCharCode(b[8], b[9], b[10], b[11]) !== "WEBP"
+      )
+        return b;
+      const tag0 = String.fromCharCode(b[12], b[13], b[14], b[15]);
+      if (tag0 !== "VP8X") return b;
+      let i = 12;
+      const keep = [];
+      while (i + 8 <= b.length) {
+        const tag = String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+        const size = b[i + 4] | (b[i + 5] << 8) | (b[i + 6] << 16) | (b[i + 7] << 24);
+        const end = i + 8 + size + (size & 1);
+        if (tag === "VP8 " || tag === "VP8L") keep.push(b.slice(i, Math.min(end, b.length)));
+        i = end;
+      }
+      if (keep.length !== 1) return b;
+      const out = new Uint8Array(12 + keep[0].length);
+      out.set([82, 73, 70, 70], 0);
+      const riff = out.length - 8;
+      out[4] = riff & 255;
+      out[5] = (riff >> 8) & 255;
+      out[6] = (riff >> 16) & 255;
+      out[7] = (riff >> 24) & 255;
+      out.set([87, 69, 66, 80], 8);
+      out.set(keep[0], 12);
+      return out;
+    } catch {
+      return b;
+    }
+  }
+  async function posterPhotoCandidates(photo) {
+    // Small WebP versions of the uploaded photo, with the browser's colour
+    // profile chunk removed. Ordered from sharper to smaller.
+    const out = [];
+    try {
+      const image = new Image();
+      image.src = photo;
+      await image.decode();
+      const size = Math.min(image.naturalWidth, image.naturalHeight) || 1;
+      const options = [];
+      for (const px of [96, 88, 80, 72, 64, 60, 56, 52, 48, 44, 40, 36, 32])
+        for (const quality of [0.6, 0.5, 0.4, 0.3, 0.25, 0.2, 0.15, 0.1, 0.07, 0.05, 0.03, 0.01])
+          options.push([px, quality]);
+      for (const [px, quality] of options) {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = px;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fffaf7";
+        ctx.fillRect(0, 0, px, px);
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(
+          image,
+          (image.naturalWidth - size) / 2,
+          (image.naturalHeight - size) / 2,
+          size,
+          size,
+          0,
+          0,
+          px,
+          px,
+        );
+        const blob = await new Promise((resolve) =>
+          canvas.toBlob(resolve, "image/webp", quality),
+        );
+        if (!blob || blob.type !== "image/webp") continue;
+        const bytes = stripWebpBytes(new Uint8Array(await blob.arrayBuffer()));
+        if (!validPhoto(bytesToDataUrl(bytes, "image/webp"))) continue;
+        out.push({ px, quality, bytes });
+      }
+    } catch {}
+    return out;
   }
   function readBinaryQuiz(r) {
     if (r.byte() !== 1) throw Error();
     const flags = r.byte(),
       v4 = Boolean(flags & 1),
       avatarKind = (flags >> 1) & 3,
-      animal = (flags >> 3) & 7;
+      animal = (flags >> 3) & 7,
+      posterPhoto = Boolean(flags & POSTER_PHOTO_FLAG);
     const id = readId(r),
       ownerName = r.str(),
       signature = r.str();
@@ -2000,6 +2115,10 @@
           bonus: { prompt: BONUS_PROMPT, answer: r.str() },
         }
       : { id, ownerName, ownerAvatar, signature, questions };
+    if (posterPhoto && avatarKind === 0) {
+      const photo = readPosterPhoto(r);
+      if (photo) item.ownerAvatar = photo;
+    }
     if (!validQuiz(item)) throw Error();
     return item;
   }
@@ -2023,10 +2142,64 @@
     if (!bytes.length) throw Error();
     return bytes[0] === 1 ? inflateBytes(bytes.slice(1)) : bytes.slice(1);
   }
+  const SCORE_PX = 96;
+  async function avatarPixels(src, px) {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = px;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#fffaf7";
+    ctx.fillRect(0, 0, px, px);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    const W = image.naturalWidth || image.width,
+      H = image.naturalHeight || image.height;
+    const size = Math.min(W, H) || 1;
+    ctx.drawImage(image, (W - size) / 2, (H - size) / 2, size, size, 0, 0, px, px);
+    return ctx.getImageData(0, 0, px, px).data;
+  }
+  function pixelPsnr(a, b) {
+    let err = 0;
+    for (let i = 0; i < a.length; i += 4)
+      for (let k = 0; k < 3; k++) err += (a[i + k] - b[i + k]) ** 2;
+    return err ? -10 * Math.log10(err / ((a.length / 4) * 3)) : 0;
+  }
+  function posterModules(url) {
+    try {
+      return posterCode(url).getModuleCount();
+    } catch {
+      return Infinity;
+    }
+  }
   async function posterShareUrl(item) {
     const mode = validPhoto(item.ownerAvatar) ? "thumb" : "plain";
     const payload = await binaryLinkPayload(await encodeBinaryQuiz(item, mode));
-    return linkFor("#qy." + base32Encode(payload));
+    const baseUrl = linkFor("#qy." + base32Encode(payload));
+    if (mode !== "thumb") return baseUrl;
+    // Use the sharpest small WebP that does not make the poster QR denser
+    // than the previous 24x24 thumbnail encoding.
+    const baseModules = posterModules(baseUrl);
+    let best = null;
+    const reference = await avatarPixels(item.ownerAvatar, SCORE_PX).catch(
+      () => null,
+    );
+    for (const cand of await posterPhotoCandidates(item.ownerAvatar)) {
+      try {
+        const bytes = await encodeBinaryQuiz(item, mode, cand.bytes);
+        const url = linkFor(
+          "#qy." + base32Encode(await binaryLinkPayload(bytes)),
+        );
+        const modules = posterModules(url);
+        if (modules > baseModules) continue;
+        const score = reference
+          ? pixelPsnr(reference, await avatarPixels(bytesToDataUrl(cand.bytes, "image/webp"), SCORE_PX))
+          : cand.px * 1000 + cand.quality;
+        if (!best || score > best.score) best = { url, score, bytes: cand.bytes };
+      } catch {}
+    }
+    return best ? best.url : baseUrl;
   }
   async function unpackBinaryQuiz(value) {
     const bytes = await unbinaryLinkPayload(base32Decode(value));
@@ -2224,8 +2397,18 @@
       (Number.isInteger(d.step) && d.step > 0)
     );
   }
-  function resumeAnswer() {
+  async function resumeAnswer() {
     prepareAnswer();
+    if (
+      answerDraft.nickname.trim() &&
+      (await claimIfCreatorAccount(q, {
+        nickname: answerDraft.nickname,
+        avatar: answerDraft.avatar,
+      }))
+    ) {
+      go("ladder");
+      return;
+    }
     go(answerDraft.nickname.trim() ? "answer" : "answer-identity", {
       index: answerDraft.step || 0,
     });
@@ -2242,7 +2425,7 @@
         .join("")}<button class="bank-item" data-retry-as="new"><span>我是新来的</span>${icon("right")}</button></div>`,
     );
   }
-  function startRetry(id) {
+  async function startRetry(id) {
     const prev = attempts().find((a) => a.id === id);
     delete store.answerDrafts[q.id];
     prepareAnswer();
@@ -2258,6 +2441,16 @@
       setHere("");
     }
     saveAnswer();
+    if (
+      prev &&
+      (await claimIfCreatorAccount(q, {
+        nickname: answerDraft.nickname,
+        avatar: answerDraft.avatar,
+      }))
+    ) {
+      go("ladder");
+      return;
+    }
     go(prev ? "answer" : "answer-identity", { index: 0 });
   }
   function attemptHere() {
@@ -2280,6 +2473,133 @@
   function questionActions(label, action, disabled = false) {
     return `<div class="action-bar">${state.index > 0 ? `<button class="secondary" data-action="previous" aria-label="上一题">${icon("left")}</button>` : ""}${primary(label, action, disabled)}</div>`;
   }
+  // ---- Account = the name and avatar a person filled in ----
+  // Someone whose filled name and avatar are the creator's name and avatar is
+  // treated as the creator of that quiz, on any browser or device.
+  const ACCOUNT_KEY = "donggechuizi.accounts";
+  function normAccountName(name) {
+    return String(name || "").trim().replace(/\s+/g, " ");
+  }
+  function normAccountAvatar(av) {
+    if (typeof av === "string" && /^animal:[0-5]$/.test(av)) return av;
+    if (validPhoto(av)) return av;
+    return "animal:0";
+  }
+  function readAccounts() {
+    try {
+      const list = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+  function rememberAccount(name, av) {
+    const nickname = normAccountName(name);
+    if (!nickname) return;
+    const avatar = normAccountAvatar(av);
+    const list = readAccounts().filter(
+      (a) => !(a && normAccountName(a.nickname) === nickname && a.avatar === avatar),
+    );
+    list.unshift({ nickname, avatar });
+    try {
+      localStorage.setItem(ACCOUNT_KEY, JSON.stringify(list.slice(0, 12)));
+    } catch {}
+  }
+  function localAccounts() {
+    const out = [];
+    const add = (name, av) => {
+      const nickname = normAccountName(name);
+      if (nickname) out.push({ nickname, avatar: normAccountAvatar(av) });
+    };
+    if (store.profile) add(store.profile.nickname, store.profile.avatar);
+    if (store.draft && typeof store.draft === "object")
+      add(store.draft.ownerName, store.draft.ownerAvatar);
+    if (draft) add(draft.ownerName, draft.ownerAvatar);
+    for (const a of readAccounts()) if (a) add(a.nickname, a.avatar);
+    for (const x of Object.values(store.quizzes || {}))
+      if (x?.mine === true && x.quiz) add(x.quiz.ownerName, x.quiz.ownerAvatar);
+    return out;
+  }
+  const photoFeatCache = new Map();
+  async function photoFeat(src) {
+    if (photoFeatCache.has(src)) return photoFeatCache.get(src);
+    const N = 16;
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = N;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#fffaf7";
+    ctx.fillRect(0, 0, N, N);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    const W = image.naturalWidth || image.width,
+      H = image.naturalHeight || image.height;
+    const size = Math.min(W, H) || 1;
+    ctx.drawImage(image, (W - size) / 2, (H - size) / 2, size, size, 0, 0, N, N);
+    const d = ctx.getImageData(0, 0, N, N).data;
+    const L = [],
+      C = [];
+    for (let i = 0; i < d.length; i += 4) {
+      L.push(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+      C.push(d[i], d[i + 1], d[i + 2]);
+    }
+    const mean = L.reduce((a, b) => a + b, 0) / L.length;
+    const sd = Math.sqrt(L.reduce((a, b) => a + (b - mean) ** 2, 0) / L.length);
+    const feat = { L, C, Ln: L.map((v) => (v - mean) / (sd || 1)), sd };
+    if (photoFeatCache.size > 60) photoFeatCache.clear();
+    photoFeatCache.set(src, feat);
+    return feat;
+  }
+  async function samePhoto(a, b) {
+    if (a === b) return true;
+    try {
+      const fa = await photoFeat(a),
+        fb = await photoFeat(b);
+      let sum = 0,
+        col = 0;
+      for (let i = 0; i < fa.Ln.length; i++) sum += (fa.Ln[i] - fb.Ln[i]) ** 2;
+      for (let i = 0; i < fa.C.length; i++) col += Math.abs(fa.C[i] - fb.C[i]);
+      const lum = Math.sqrt(sum / fa.Ln.length);
+      col /= fa.C.length;
+      // Flat images have no structure to normalize; compare raw brightness.
+      if (fa.sd < 4 || fb.sd < 4) {
+        let raw = 0;
+        for (let i = 0; i < fa.L.length; i++) raw += Math.abs(fa.L[i] - fb.L[i]);
+        raw /= fa.L.length;
+        return raw <= 14 && col <= 20;
+      }
+      return lum <= 0.45 && col <= 20;
+    } catch {
+      return false;
+    }
+  }
+  async function sameAccount(person, item) {
+    if (!person || !item) return false;
+    const a = normAccountName(person.nickname),
+      b = normAccountName(item.ownerName);
+    if (!a || a !== b) return false;
+    const pa = normAccountAvatar(person.avatar),
+      pb = normAccountAvatar(item.ownerAvatar);
+    const aPhoto = validPhoto(pa),
+      bPhoto = validPhoto(pb);
+    if (!aPhoto && !bPhoto) return pa === pb;
+    if (aPhoto !== bPhoto) return false;
+    return samePhoto(pa, pb);
+  }
+  async function claimIfCreatorAccount(item, person = null) {
+    if (!item || store.quizzes[item.id]?.mine === true) return false;
+    const people = person ? [person] : localAccounts();
+    for (const p of people) {
+      if (await sameAccount(p, item)) {
+        remember(item, true);
+        return true;
+      }
+    }
+    return false;
+  }
+
   function quizIsMine() {
     return Boolean(q && store.quizzes[q.id]?.mine === true);
   }
@@ -2974,6 +3294,7 @@
     q = currentQuiz();
     attempt = null;
     remember(q, true);
+    rememberAccount(q.ownerName, q.ownerAvatar);
     draft.sealedId = q.id;
     draft.freshOpen = false;
     store.lastSealedId = q.id;
@@ -3227,10 +3548,23 @@
         if (answering) {
           answerDraft.nickname = value;
           saveAnswer();
+          rememberAccount(value, answerDraft.avatar);
+          if (
+            q &&
+            (await claimIfCreatorAccount(q, {
+              nickname: value,
+              avatar: answerDraft.avatar,
+            }))
+          ) {
+            attempt = latest();
+            go("ladder");
+            return;
+          }
           go("answer", { index: answerDraft.step });
         } else {
           draft.ownerName = value;
           saveDraft();
+          rememberAccount(value, draft.ownerAvatar);
           go("create", { index: Math.max(0, Math.min(10, draft.step || 0)) });
         }
         break;
@@ -3344,11 +3678,22 @@
         go("ladder");
         break;
       case "start-answer":
+        if (q) await claimIfCreatorAccount(q);
         if (quizIsMine()) {
           go("ready");
           break;
         }
         prepareAnswer();
+        if (
+          answerDraft.nickname.trim() &&
+          (await claimIfCreatorAccount(q, {
+            nickname: answerDraft.nickname,
+            avatar: answerDraft.avatar,
+          }))
+        ) {
+          go("ladder");
+          break;
+        }
         go(answerDraft.nickname.trim() ? "answer" : "answer-identity", {
           index: answerDraft.step || 0,
         });
@@ -3471,7 +3816,7 @@
         break;
     }
   }
-  document.addEventListener("click", (event) => {
+  document.addEventListener("click", async (event) => {
     const target = event.target.closest("button");
     if (!target || target.disabled) return;
     if (target.dataset.action) {
@@ -3633,9 +3978,10 @@
     if (target.hasAttribute("data-open")) {
       const item = store.quizzes[target.dataset.open];
       q = item.quiz;
+      if (!item.mine) await claimIfCreatorAccount(q);
       attempt = latest();
       routeQuiz(q);
-      go(item.mine && !attempt ? "ready" : "ladder");
+      go(store.quizzes[q.id]?.mine && !attempt ? "ready" : "ladder");
       return;
     }
     if (target.hasAttribute("data-tier")) {
@@ -3758,9 +4104,10 @@
         }
         q = await unpackHash(hash);
         remember(q);
-        attempt = latest();
         history.replaceState(null, "", location.pathname + hash);
         if (await ownerCheckRedirect(q, hash)) return;
+        await claimIfCreatorAccount(q);
+        attempt = latest();
         go("ladder");
       } catch {
         toast("没找到卷子，检查链接是否完整");
@@ -4129,6 +4476,7 @@
       if (await ownerCheckRedirect(item, hash)) return;
       q = item;
       remember(q);
+      await claimIfCreatorAccount(q);
       attempt = latest();
       go("ladder");
     } catch {
